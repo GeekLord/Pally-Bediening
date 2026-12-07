@@ -112,11 +112,13 @@ jobs:
       - name: Toegankelijkheid (namen, Tab-volgorde en menu's voor de schermlezer)
         if: env.INPAKKEN != 'true'
         continue-on-error: true
+        timeout-minutes: 5
         shell: powershell
         run: powershell -NoProfile -ExecutionPolicy Bypass -File tools\Toegankelijkheid.ps1 -Exe 'uit\PallyBediening.exe' -Argumenten '--demo'
 
       - name: Schermafbeelding
         if: env.INPAKKEN != 'true'
+        timeout-minutes: 3
         shell: powershell
         run: |
           Get-Process PallyBediening -ErrorAction SilentlyContinue | Stop-Process -Force
