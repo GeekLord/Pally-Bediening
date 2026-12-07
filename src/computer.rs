@@ -186,7 +186,7 @@ fn maak() -> Vec<Actie> {
             beschrijf: |g| t("Deze PowerShell-opdracht uitvoeren als beheerder: ", "Run this PowerShell command as administrator: ") + &g.s("command"), doe: |g| { let c = g.s("command"); if c.trim().is_empty() { return Err("No command given.".into()); } powershell(&c, &[], 120) } },
         Actie { naam: "power", uitleg: "Lock, sign out, sleep, restart or shut down the computer. {\"do\": lock|sign_out|sleep|restart|shutdown}", risico: Gevaarlijk,
             beschrijf: |g| aan_uit_tekst(&g.s("do")), doe: |g| aan_uit(&g.s("do")) },
-        Actie { naam: "sign_in", uitleg: "Sign in to Windows on the sign-in screen or lock screen: the program types the Windows password (or PIN) that the user saved on this computer. You never see the password. {}", risico: Wijzigen,
+        Actie { naam: "sign_in", uitleg: "Sign in to Windows on the sign-in screen or lock screen: the program types the Windows password (or PIN) that the user saved on this computer, or just presses Enter when the account has no password. You never see the password. {}", risico: Wijzigen,
             beschrijf: |_| t("Inloggen bij Windows", "Sign in to Windows"), doe: |_| crate::dienst::log_in() },
     ];
     // Documenten (Word, Excel, PDF, tekst), Office en GoldWave

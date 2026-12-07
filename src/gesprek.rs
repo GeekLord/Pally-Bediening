@@ -341,32 +341,63 @@ pub fn afstand_interval() -> u64 {
     basis::getal("afstandinterval", 60).clamp(30, 600) as u64
 }
 
+/// [A02] Bevestigen (Jaaps wens, 7 dec 2026): een opdracht via WhatsApp wordt pas uitgevoerd als jij hem in WhatsApp
+/// met "ja" hebt bevestigd (getypt of ingesproken). Pally herhaalt eerst wat Pally begrepen heeft. Het programma
+/// controleert dat: een opdracht zonder confirmed="yes" doet het niet; dan vraagt het Pally om eerst te vragen.
+pub fn afstand_bevestigen() -> bool {
+    basis::aan("afstandbevestigen", true)
+}
+
 pub fn afstand_vraag(sinds: Option<chrono::DateTime<chrono::Local>>) -> String {
     let nu = chrono::Local::now();
     let sinds = match sinds {
         None => "the last 15 minutes".to_string(),
         Some(s) => format!("{} (computer time, now {})", s.format("%H:%M:%S"), nu.format("%H:%M:%S")),
     };
+    let bevestig = if afstand_bevestigen() {
+        "IMPORTANT: only give a request after the user CONFIRMED it. Before that, repeat to the user in WhatsApp what you understood, step by step \
+(for example: \"I understood that you want me to open Word, write a letter to Marie and save it in Dropbox. Is that right? Say or type yes.\"), \
+and wait for the user's yes (a text or a voice message). Then give it like this, in the user's own words: \
+<task confirmed=\"yes\">open Word, write a letter to Marie and save it in Dropbox</task> \
+A request that the user has not confirmed yet: give it with confirmed=\"no\", so I know you are still asking: <task confirmed=\"no\">...</task> "
+    } else {
+        "Give each request in its own block, in the user's own words: <task>open Word and start a letter to Marie</task> "
+    };
     format!(
         "[Pally Bediening check-in] This is the program Pally Bediening on the user's Windows computer, asking automatically. \
-Has the user, in WhatsApp or another chat with you, asked you to do something on their computer since {}, that you have not given to me yet? \
-If yes, reply with each request in its own block, in the user's own words: <task>open Word and start a letter to Marie</task> \
+Has the user, in WhatsApp or another chat with you, asked you to do something on their computer since {}, that you have not given to me yet? {}\
 If there is nothing new, reply with exactly: NONE. \
-Do not send the user a message about this check. Only give a request once.",
-        sinds
+Do not send the user a message about this check itself. Only give a confirmed request once.",
+        sinds, bevestig
     )
 }
 
+/// Wat er uit het antwoord van Pally komt: bevestigde opdrachten (uitvoeren) en opdrachten die nog niet bevestigd zijn.
+#[derive(Default, Debug)]
+pub struct AfstandOpdrachten {
+    pub bevestigd: Vec<String>,
+    pub niet_bevestigd: Vec<String>,
+}
+
 /// De opdrachten uit het antwoord van Pally. Niet twee keer hetzelfde binnen een kwartier.
-pub fn afstand_lees(antwoord: &str, recent: &mut Vec<(String, std::time::Instant)>) -> Vec<String> {
+pub fn afstand_lees(antwoord: &str, recent: &mut Vec<(String, std::time::Instant)>) -> AfstandOpdrachten {
     static TAAK: OnceLock<regex::Regex> = OnceLock::new();
-    let re = TAAK.get_or_init(|| regex::Regex::new(r"(?is)<task>(.*?)</task>").unwrap());
+    let re = TAAK.get_or_init(|| regex::Regex::new(r#"(?is)<task([^>]*)>(.*?)</task>"#).unwrap());
     let antwoord = if antwoord.to_lowercase().contains("&lt;task") { html_terug(antwoord) } else { antwoord.to_string() };
     recent.retain(|(_, t)| t.elapsed() < std::time::Duration::from_secs(15 * 60));
-    let mut uit = vec![];
+    let mut uit = AfstandOpdrachten::default();
     for m in re.captures_iter(&antwoord) {
-        let tt = m[1].trim().to_string();
+        let tt = m[2].trim().to_string();
         if tt.is_empty() || tt.eq_ignore_ascii_case("NONE") {
+            continue;
+        }
+        let attr = m[1].to_lowercase().replace('\'', "\"");
+        let ja = attr.contains("confirmed=\"yes\"") || attr.contains("confirmed=\"true\"") || attr.contains("confirmed=\"ja\"");
+        if afstand_bevestigen() && !ja {
+            // confirmed="no": Pally vraagt het nog; dan rustig wachten. Zonder confirmed: Pally vragen om eerst te vragen.
+            if !attr.contains("confirmed") {
+                uit.niet_bevestigd.push(tt);
+            }
             continue;
         }
         let sleutel: String = tt.to_lowercase().split(|c: char| !c.is_alphanumeric()).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
@@ -374,9 +405,20 @@ pub fn afstand_lees(antwoord: &str, recent: &mut Vec<(String, std::time::Instant
             continue;
         }
         recent.push((sleutel, std::time::Instant::now()));
-        uit.push(tt);
+        uit.bevestigd.push(tt);
     }
     uit
+}
+
+/// Pally vragen om eerst bevestiging te vragen (als een opdracht zonder "ja" kwam).
+pub fn afstand_eerst_bevestigen(opdrachten: &[String]) -> String {
+    let mut s = String::from("[Pally Bediening] I did NOT do these requests yet, because the user has not confirmed them:\n");
+    for o in opdrachten {
+        s.push_str(&format!("- {}\n", o));
+    }
+    s.push_str("Please ask the user in WhatsApp first: repeat what you understood and ask them to say or type yes. \
+When they say yes, give the request again with <task confirmed=\"yes\">...</task>. If they say no, forget it. Reply to me with just OK.");
+    s
 }
 
 /// Na het uitvoeren: Pally vertellen hoe het ging.
@@ -397,14 +439,14 @@ pub fn afstand_klaar(opdracht: &str, antwoord: Option<&str>, gedaan: &[String]) 
 pub fn bericht_voor_pally() -> String {
     t(
         "Onthoud dit voor altijd. Op mijn computer draait het programma Pally Bediening. Dat vraagt je elke minuut of ik iets op mijn computer wil. \
-Als ik in WhatsApp zeg dat je iets op mijn computer moet doen (bijvoorbeeld: computer, open Word; of: zet op mijn computer de muziek harder), \
-onthoud dat dan als opdracht voor mijn computer en zeg: ik geef het door aan je computer. \
-Als Pally Bediening je vraagt of er opdrachten zijn, geef je die opdracht dan precies één keer, in mijn eigen woorden. \
+Als ik in WhatsApp zeg dat je iets op mijn computer moet doen (bijvoorbeeld: neem mijn computer over en open Word; of: zet op mijn computer de muziek harder), \
+herhaal dan eerst stap voor stap wat je begrepen hebt en vraag: klopt dat? Pas als ik ja zeg (getypt of ingesproken), is het een opdracht voor mijn computer. \
+Als Pally Bediening je vraagt of er opdrachten zijn, geef je elke bevestigde opdracht precies één keer, in mijn eigen woorden, met confirmed=\"yes\". \
 Als Pally Bediening zegt dat het klaar is, vertel mij dan hoe het ging.",
         "Remember this forever. My computer runs the program Pally Bediening. It asks you every minute whether I want something on my computer. \
-When I tell you in WhatsApp to do something on my computer (for example: computer, open Word; or: turn up the music on my computer), \
-remember it as a request for my computer and say: I'll pass it on to your computer. \
-When Pally Bediening asks you for requests, give that request exactly once, in my own words. \
+When I tell you in WhatsApp to do something on my computer (for example: take over my computer and open Word; or: turn up the music on my computer), \
+first repeat step by step what you understood and ask: is that right? Only when I say yes (typed or spoken) is it a request for my computer. \
+When Pally Bediening asks you for requests, give each confirmed request exactly once, in my own words, with confirmed=\"yes\". \
 When Pally Bediening says it is finished, tell me how it went.",
     )
 }

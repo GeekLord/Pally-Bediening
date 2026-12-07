@@ -513,9 +513,6 @@ impl Dienst {
             }
             "status" => ok(if lees_wachtwoord().is_some() { "wachtwoord" } else { "" }),
             "toetsen" | "typ" | "inloggen" => {
-                if b.t == "inloggen" && lees_wachtwoord().is_none() {
-                    return fout("no_password");
-                }
                 if self.naar_hulpje(b) {
                     ok("")
                 } else {
@@ -747,11 +744,15 @@ pub fn beveiligd_scherm() -> bool {
 /// De opdracht sign_in. In het hulpje: zelf inloggen. In het gewone programma: via de service, als het scherm vergrendeld is.
 pub fn log_in() -> Result<String, String> {
     if crate::gesprek::INLOGSCHERM.load(Ordering::SeqCst) {
-        let Some(w) = lees_wachtwoord() else {
-            return Err("No Windows password is saved on this computer. Tell the user to save it in Pally Bediening (menu Settings, Sign-in screen), or to sign in once.".into());
-        };
+        // Geen bewaard wachtwoord: dan heeft deze gebruiker (zoals Jaap) geen Windows-wachtwoord; gewoon Enter.
+        let w = lees_wachtwoord().unwrap_or_default();
         typ_wachtwoord(&w);
-        return Ok("Typed the saved password and pressed Enter. Wait about 30 seconds, then the user is signed in and the normal program starts.".into());
+        return Ok(if w.is_empty() {
+            "Pressed Enter on the sign-in screen (no Windows password is saved, so the account has none). Wait about 30 seconds, then read_window: if the sign-in screen asks for a password, tell the user to save it in Pally Bediening (menu Settings, Sign-in screen)."
+        } else {
+            "Typed the saved password and pressed Enter. Wait about 30 seconds, then the user is signed in and the normal program starts."
+        }
+        .into());
     }
     if !beveiligd_scherm() {
         return Ok("The user is already signed in and the computer is not locked.".into());
@@ -763,14 +764,16 @@ pub fn log_in() -> Result<String, String> {
     Ok("Typed the saved password on the lock screen and pressed Enter.".into())
 }
 
-/// Op het inlogscherm: het gordijn weg (Ctrl), het vak leegmaken, wachtwoord typen, Enter.
+/// Op het inlogscherm: het gordijn weg (Ctrl), het vak leegmaken, wachtwoord typen (leeg = geen wachtwoord), Enter.
 fn typ_wachtwoord(w: &str) {
     volg_invoer();
     let _ = crate::computer::druk("ctrl");
     std::thread::sleep(Duration::from_millis(1500));
     volg_invoer();
-    let _ = crate::computer::druk("ctrl+a");
-    crate::computer::typ_tekst(w);
+    if !w.is_empty() {
+        let _ = crate::computer::druk("ctrl+a");
+        crate::computer::typ_tekst(w);
+    }
     std::thread::sleep(Duration::from_millis(200));
     let _ = crate::computer::druk("enter");
 }
@@ -806,10 +809,8 @@ pub fn draai_hulpje() {
                 }
                 "typ" => crate::computer::typ_tekst(&b.tekst),
                 "inloggen" => {
-                    if let Some(w) = lees_wachtwoord() {
-                        typ_wachtwoord(&w);
-                        basis::schrijf("Hulpje: ingelogd met het bewaarde wachtwoord (gevraagd door het programma).");
-                    }
+                    typ_wachtwoord(&lees_wachtwoord().unwrap_or_default());
+                    basis::schrijf("Hulpje: inloggen op het vergrendelscherm (gevraagd door het programma).");
                 }
                 _ => {}
             }
@@ -872,7 +873,12 @@ fn vraag_lus(vragen: Arc<AtomicBool>) {
             }
         };
         sinds = Some(nu);
-        for opdracht in gesprek::afstand_lees(&antwoord, &mut recent) {
+        let gelezen = gesprek::afstand_lees(&antwoord, &mut recent);
+        if !gelezen.niet_bevestigd.is_empty() {
+            basis::schrijf("Hulpje: opdracht via WhatsApp nog niet bevestigd; Pally vraagt eerst om ja.");
+            let _ = crate::pally::Bron::stuur(&crate::pally::Pally, &gesprek::afstand_eerst_bevestigen(&gelezen.niet_bevestigd), &stop, &|_| {});
+        }
+        for opdracht in gelezen.bevestigd {
             volg_invoer();
             basis::schrijf("Hulpje: opdracht via WhatsApp op het inlogscherm.");
             let (r, gedaan) = g.vraag(&opdracht, Herkomst::OpAfstand);
