@@ -6,6 +6,9 @@ Wat naar Pally gaat
 - Je vragen, en wat Pally op je computer leest om je te helpen (bijvoorbeeld de tekst van een venster of een bestand dat je Pally laat lezen), gaan via internet naar Pally.
 - Pally is een dienst van Pally Technologies. Wat Pally met je gegevens doet, staat in de privacyverklaring van Pally. De maker van Pally Bediening is niet verantwoordelijk voor de antwoorden van Pally of voor wat Pally voor je doet.
 
+Andere AI-programma's
+- Gebruik je Claude of een ander AI-programma via Pally Bediening (MCP), dan gaat wat dat programma op je computer leest naar de maker van dat programma. Lees daarvoor hun privacyverklaring.
+
 Wat op je eigen computer blijft
 - De sleutel waarmee het programma met jouw Pally-account praat: versleuteld met Windows, alleen voor jou op deze computer.
 - Je instellingen en het logboek, in de map Pally Bediening in je gebruikersmap (AppData).

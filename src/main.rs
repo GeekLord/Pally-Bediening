@@ -26,6 +26,7 @@ mod documenten;
 mod extra;
 mod gesprek;
 mod hoofd;
+mod mcp;
 mod pally;
 mod spraak;
 mod uia;
@@ -40,6 +41,13 @@ fn main() {
 
     if heeft("--dienst") {
         dienst::draai_dienst();
+        return;
+    }
+    if heeft("--mcp") {
+        // Voor Claude Desktop, Claude Code en andere AI-programma's: MCP via stdio.
+        com();
+        basis::kies_taal();
+        mcp::server();
         return;
     }
     if heeft("--beveiligd") {

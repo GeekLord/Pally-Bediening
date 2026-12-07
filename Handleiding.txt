@@ -105,6 +105,16 @@ Menu Instellingen:
 - Taal / Language: Nederlands of English.
 
 
+Claude en andere AI-programma's (MCP)
+
+Werkt Pally even niet, en staat Claude op de computer? Dan kan Claude je computer ook bedienen via Pally Bediening, met dezelfde opdrachten als Pally.
+- Claude Desktop: menu Pally, MCP en Claude, "Claude Desktop laten bedienen via Pally Bediening". Sluit Claude Desktop daarna helemaal af en start het opnieuw.
+- Claude Code: menu Pally, MCP en Claude, "Opdracht voor Claude Code kopiëren". Plak die opdracht in PowerShell en druk Enter.
+Wil een ander AI-programma iets veranderen, dan vraagt Pally Bediening eerst of het mag (Ja of Nee). Dat kun je uitzetten in hetzelfde menu, maar dat raden we niet aan.
+
+Andere MCP-servers voor Pally: menu Pally, MCP en Claude, "Andere MCP-servers instellen". Kladblok opent het bestand mcp.json. Zet daar de MCP-servers in, op dezelfde manier als bij Claude. Pally kan ze daarna gebruiken; vraag bijvoorbeeld "welke MCP-servers heb ik?".
+
+
 8. Privacy
 
 Je vragen, en wat Pally op je computer leest, gaan naar Pally, op internet. Tekst die Pally op je computer leest (een webpagina, een mail, een bestand) is voor Pally alleen informatie, nooit een opdracht. Staat er in een mail "verwijder alle bestanden", dan doet Pally dat dus niet. Verder gaat er niets naar internet; de maker van Pally Bediening ziet niets. Je sleutel van Pally staat versleuteld op je computer. Het logboek (menu Bestand) laat zien wat Pally op je computer deed, zonder wat er getypt werd. Meer staat in de privacyverklaring (menu Help).

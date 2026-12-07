@@ -93,6 +93,26 @@ jobs:
           if (Test-Path zelftest.txt) { Get-Content -LiteralPath zelftest.txt -Encoding UTF8 | Write-Host }
           if ($p.ExitCode -ne 0) { throw 'De zelftest is niet goed.' }
 
+      - name: Proef met MCP (zoals Claude Desktop het programma gebruikt)
+        if: env.INPAKKEN != 'true'
+        shell: powershell
+        run: |
+          $in = Join-Path $env:RUNNER_TEMP 'mcp-in.txt'; $uit = Join-Path $env:RUNNER_TEMP 'mcp-uit.txt'
+          @(
+            '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"proef","version":"1"}}}',
+            '{"jsonrpc":"2.0","method":"notifications/initialized"}',
+            '{"jsonrpc":"2.0","id":2,"method":"tools/list"}',
+            '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"system_info","arguments":{}}}'
+          ) | Set-Content -LiteralPath $in -Encoding ascii
+          $p = Start-Process -FilePath 'uit\PallyBediening.exe' -ArgumentList '--mcp' -RedirectStandardInput $in -RedirectStandardOutput $uit -PassThru -NoNewWindow
+          if (-not $p.WaitForExit(60000)) { $p.Kill(); throw 'De MCP-server bleef hangen.' }
+          $t = Get-Content -LiteralPath $uit -Raw
+          Write-Host ($t.Substring(0, [Math]::Min(3000, $t.Length)))
+          if ($t -notmatch '"serverInfo"') { throw 'MCP: geen antwoord op initialize.' }
+          if ($t -notmatch '"list_windows"') { throw 'MCP: de lijst met tools ontbreekt.' }
+          if ($t -notmatch '"id":3') { throw 'MCP: geen antwoord op tools/call.' }
+          Write-Host 'MCP-server: goed.'
+
       - name: Proefstart (het programma moet opstarten en blijven draaien)
         if: env.INPAKKEN != 'true'
         shell: powershell

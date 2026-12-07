@@ -48,6 +48,12 @@ Voor iedereen (niet alleen Jaap). Werkt met JAWS, NVDA en Verteller, helemaal me
 - `hoofd.rs`: hoofdvenster, getekende ballonnetjes (LBS_OWNERDRAWVARIABLE + LBS_HASSTRINGS, de schermlezer leest de tekst),
   rechtsklikmenu, status als live region, Alt+F4 = Ja/Nee/Annuleren, Ctrl+Alt+P.
 
+- `mcp.rs`: `--mcp` = MCP-server via stdio voor Claude Desktop/Code (elke Actie is een tool, behalve mcp_*; Ja/Nee bij wijzigen,
+  instelling mcptoestemming). Client: mcp.json in eigen_map, acties mcp_list_tools/mcp_call (stdio of url zonder login). Eigen JSON-RPC, geen rmcp.
+- Koppelen met Pally (7 dec 2026): de authorize-pagina toont een code PALLY-XXXXXX die de gebruiker in zijn Pally-chat (WhatsApp) stuurt;
+  de pagina pollt /mcp/oauth/authorize/status?session=... ({status: pending|completed|expired, redirect_url}). Het programma doet dat zelf
+  zonder browser (sessie en code uit de HTML met regex). agent.pally.com staat in de netwerkinstellingen van de cloud.
+
 ## Stand van zaken
 
 - 7 dec 2026: 0.0.0.1 compileert; eerste bouwronde op GitHub. De repo blijft OPENBAAR (Jaap, 7 dec 2026): een openbare repo bouwt gratis,

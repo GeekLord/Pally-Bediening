@@ -6,6 +6,9 @@ What goes to Pally
 - Your questions, and what Pally reads on your computer to help you (for example the text of a window, or a file you let Pally read), go to Pally over the internet.
 - Pally is a service of Pally Technologies. What Pally does with your data is in Pally's privacy statement. The maker of Pally Bediening is not responsible for Pally's answers or for what Pally does for you.
 
+Other AI programs
+- When you use Claude or another AI program through Pally Bediening (MCP), what that program reads on your computer goes to the maker of that program. Read their privacy statement for that.
+
 What stays on your own computer
 - The key with which the program talks to your Pally account: encrypted by Windows, only for you on this computer.
 - Your settings and the log, in the folder Pally Bediening in your user folder (AppData).

@@ -701,6 +701,28 @@ fn maak_menu(v: &Venster) {
                         None,
                     ),
                 ),
+                MenuItem::Scheiding,
+                MenuItem::Sub(
+                    t("&MCP en Claude", "&MCP and Claude"),
+                    vec![
+                        item(t("&Claude Desktop laten bedienen via Pally Bediening", "Let &Claude Desktop operate the computer through Pally Bediening"), || match crate::mcp::koppel_claude() {
+                            Ok(s) | Err(s) => meld(&s),
+                        }),
+                        item(t("Opdracht voor Claude &Code kopiëren", "Copy the command for Claude &Code"), || {
+                            let o = crate::mcp::claude_code_opdracht();
+                            if crate::computer::zet_klembord(&o).is_ok() {
+                                meld(&t("De opdracht staat op het klembord. Plak hem in een opdrachtvenster (PowerShell) en druk Enter.", "The command is on the clipboard. Paste it in a command window (PowerShell) and press Enter."));
+                            }
+                        }),
+                        schakel(v, &t("&Toestemming vragen bij wijzigingen door een ander AI-programma (aangeraden)", "Ask &permission for changes by another AI program (recommended)"), "mcptoestemming", true, None),
+                        MenuItem::Scheiding,
+                        item(t("Andere &MCP-servers instellen (mcp.json in Kladblok)", "Set up other &MCP servers (mcp.json in Notepad)"), || {
+                            let p = crate::mcp::maak_config();
+                            crate::mcp::stop_alles();
+                            let _ = std::process::Command::new("notepad.exe").arg(&p).spawn();
+                        }),
+                    ],
+                ),
             ],
         ),
         (
@@ -1195,4 +1217,5 @@ pub fn start(achtergrond: bool) {
     });
     stop().store(true, Ordering::SeqCst);
     crate::commander::stop_alles();
+    crate::mcp::stop_alles();
 }

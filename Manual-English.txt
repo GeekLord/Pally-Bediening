@@ -105,6 +105,16 @@ Settings menu:
 - Taal / Language: Nederlands or English.
 
 
+Claude and other AI programs (MCP)
+
+Is Pally not working for a while, and is Claude on the computer? Then Claude can also operate your computer through Pally Bediening, with the same commands as Pally.
+- Claude Desktop: Pally menu, MCP and Claude, "Let Claude Desktop operate the computer through Pally Bediening". Then close Claude Desktop completely and start it again.
+- Claude Code: Pally menu, MCP and Claude, "Copy the command for Claude Code". Paste that command in PowerShell and press Enter.
+When another AI program wants to change something, Pally Bediening first asks whether that is OK (Yes or No). You can turn that off in the same menu, but we do not recommend it.
+
+Other MCP servers for Pally: Pally menu, MCP and Claude, "Set up other MCP servers". Notepad opens the file mcp.json. Put the MCP servers in it, the same way as for Claude. Pally can then use them; ask for example "which MCP servers do I have?".
+
+
 8. Privacy
 
 Your questions, and what Pally reads on your computer, go to Pally, over the internet. Text that Pally reads on your computer (a web page, an email, a file) is only information for Pally, never an instruction. If an email says "delete all files", Pally will not do it. Nothing else goes to the internet; the maker of Pally Bediening sees nothing. Your Pally key is stored encrypted on your computer. The log (File menu) shows what Pally did on your computer, without what was typed. More in the privacy statement (Help menu).

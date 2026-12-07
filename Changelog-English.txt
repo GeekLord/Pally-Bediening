@@ -19,3 +19,4 @@ Version 0.0.0.1 (December 2026), test version
 - Alt+F4 asks: exit (Yes), run in the background (No) or do nothing (Cancel).
 - Linking with Pally without a browser: the program reads the link code aloud and puts it on the clipboard; you send it to Pally in WhatsApp. An expired code is replaced by itself.
 - The error during installation ("Cannot focus a disabled or invisible window") is fixed.
+- MCP: Claude Desktop, Claude Code and other AI programs can operate the computer through Pally Bediening (with permission for changes). Pally can use other MCP servers itself (mcp.json).

@@ -194,6 +194,7 @@ fn maak() -> Vec<Actie> {
     // Alles wat Desktop Commander kan
     crate::commander::voeg(&mut l);
     crate::extra::voeg(&mut l);
+    crate::mcp::voeg(&mut l);
     l
 }
 
