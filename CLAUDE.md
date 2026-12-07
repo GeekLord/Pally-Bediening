@@ -49,5 +49,6 @@ Voor iedereen (niet alleen Jaap). Werkt met JAWS, NVDA en Verteller, helemaal me
 
 ## Stand van zaken
 
-- 7 dec 2026: 0.0.0.1 compileert; eerste bouwronde op GitHub. Repo moet nog privé (Jaap zelf: proxy mag dat niet).
+- 7 dec 2026: 0.0.0.1 compileert; eerste bouwronde op GitHub. De repo blijft OPENBAAR (Jaap, 7 dec 2026): een openbare repo bouwt gratis,
+  een privé-repo kost bouwminuten. Dus geen geheimen in de repo (sleutel, wachtwoorden, het bericht aan Pally).
   Het bericht aan de makers van Pally (toestemming) staat lokaal, niet in de repo.
