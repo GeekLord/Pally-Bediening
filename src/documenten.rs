@@ -525,7 +525,16 @@ const GOLDWAVE_UITLEG: &str = "Operate GoldWave (audio editor), using its own ke
 \"select_all\" (Ctrl+A), \"copy\" (Ctrl+C), \"cut\" (Ctrl+X), \"delete\" (Del), \"trim\" (Ctrl+T, keep only the selection), \
 \"paste\" (Ctrl+V at the start marker), \"paste_new\" (Ctrl+P, clipboard into a new sound), \"undo\" (Ctrl+Z), \"redo\" (Ctrl+Y), \
 \"save\" (Ctrl+S), \"save_as\" (\"path\": File > Save As, fills in the file name; the type follows the extension .wav .mp3 .flac ...), \
-\"save_selection_as\" (\"path\": Edit > Copy To, saves only the selection), \"keys\" (\"keys\": any other GoldWave shortcut)}. \
+\"save_selection_as\" (\"path\": Edit > Copy To, saves only the selection), \"keys\" (\"keys\": any other GoldWave shortcut), \
+MIXING (copy the other sound to the clipboard first with select_all + copy in its window): \
+\"mix\" (Ctrl+M: mixes the clipboard into the current sound at the start marker; \"at\": optional extra seconds after the start marker, precise to thousandths; \"volume_db\": optional, 0 = full, -6 = half, -12 for background music under a voice), \
+\"crossfade\" (Ctrl+D: crossfades the clipboard with the selection, use select_all first to put the next song after the whole sound; \"duration\": seconds of overlap), \
+\"paste_begin\" (Ctrl+B), \"paste_end\" (Ctrl+E: put the clipboard after the end, for a jingle between songs), \"paste_finish\" (Ctrl+F), \"overwrite\" (Ctrl+K), \"replace\" (Ctrl+R), \
+\"insert_silence\" (\"duration\": seconds), \"fade_in\" / \"fade_out\" (on the selection; \"volume_db\": start or end volume, default -160 = silence), \
+\"change_volume\" (\"volume_db\"), \"maximize\" (normalize; \"volume_db\" default -1), \"loudness\" (opens the window: read_window), \"trim_silence\" (Ctrl+Backspace), \
+\"cue\" (Q: cue point at the start marker), \"next_cue\", \"previous_cue\", \"merge_files\" (Tools > File Merger: joins whole files one after another; then read_window). \
+To mix a list of songs and jingles in a row: open the first song; for each next file: open it, select_all, copy, focus the first sound window (menu Window in GoldWave), select_all, then crossfade (songs) or paste_end (jingle). \
+To put music under speech: copy the music, go to the speech sound, select from where the music must start, then mix with volume_db -12 (or lower). Listen with play_selection to check}. \
 For all effects and other commands (Effect > Volume > Fade In, Effect > Filter > Noise Reduction, ...) use the command menu with window GoldWave, then read_window to fill in the effect window. \
 After save_as or new, use read_window: GoldWave may ask a question (overwrite, attributes).";
 
@@ -585,6 +594,24 @@ fn goldwave_toetsen() -> std::collections::BTreeMap<String, String> {
         ("save", "ctrl+s"),
         ("save_as", "menu: File > Save As"),
         ("save_selection_as", "menu: Edit > Copy To"),
+        ("mix", "ctrl+m"),
+        ("crossfade", "ctrl+d"),
+        ("paste_begin", "ctrl+b"),
+        ("paste_end", "ctrl+e"),
+        ("paste_finish", "ctrl+f"),
+        ("overwrite", "ctrl+k"),
+        ("replace", "ctrl+r"),
+        ("trim_silence", "ctrl+backspace"),
+        ("cue", "q"),
+        ("next_cue", "ctrl+j"),
+        ("previous_cue", "ctrl+shift+j"),
+        ("fade_in", "menu: Effect > Volume > Fade In"),
+        ("fade_out", "menu: Effect > Volume > Fade Out"),
+        ("change_volume", "menu: Effect > Volume > Change Volume"),
+        ("maximize", "menu: Effect > Volume > Maximize Volume"),
+        ("loudness", "menu: Effect > Volume > Loudness"),
+        ("insert_silence", "menu: Edit > Insert Silence"),
+        ("merge_files", "menu: Tools > File Merger"),
     ];
     let mut m: std::collections::BTreeMap<String, String> = standaard.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect();
     let pad = basis::eigen_map().join("goldwave.txt");
@@ -754,6 +781,47 @@ fn goldwave(g: &Gegevens) -> Uitkomst {
             computer::druk_combinatie(&[0x0D]);
             std::thread::sleep(Duration::from_millis(400));
             Ok(format!("Selected from {} to {}.", begin, einde))
+        }
+        "mix" | "crossfade" | "insert_silence" | "fade_in" | "fade_out" | "change_volume" | "maximize" => {
+            // Het venster openen en de getallen zelf invullen (namen uit de handleiding van GoldWave).
+            let getal = |naam: &str, standaard: Option<f64>| -> Option<String> {
+                g.f(naam).or(standaard).map(|v| {
+                    let s = format!("{:.3}", v);
+                    s.trim_end_matches('0').trim_end_matches('.').to_string()
+                })
+            };
+            let velden: Vec<(&[&str], Option<String>)> = match doe.as_str() {
+                "mix" => vec![(&["Time where mix will begin", "Time", "Tijd"][..], getal("at", None)), (&["Volume (dB)", "Volume"][..], getal("volume_db", None))],
+                "crossfade" => vec![(&["Duration (s)", "Duration", "Duur"][..], getal("duration", None))],
+                "insert_silence" => vec![(&["Duration", "Duur"][..], g.s("duration").is_empty().then_some(None).unwrap_or_else(|| gw_tijd(&g.s("duration")).ok()))],
+                "fade_in" => vec![(&["Initial volume (dB)", "Initial volume", "Volume"][..], getal("volume_db", Some(-160.0)))],
+                "fade_out" => vec![(&["Final volume (dB)", "Final volume", "Volume"][..], getal("volume_db", Some(-160.0)))],
+                "change_volume" => vec![(&["Volume (dB)", "Volume"][..], getal("volume_db", None))],
+                _ => vec![(&["Maximum (dB)", "Maximum"][..], getal("volume_db", Some(-1.0)))],
+            };
+            let k = toetsen.get(doe.as_str()).cloned().unwrap_or_default();
+            voer_uit(h, &k)?;
+            let d = wacht_op_dialoog(h).ok_or("The GoldWave window for this did not open. Is something selected, and is there something on the clipboard? Use read_window.")?;
+            let mut niet = vec![];
+            for (namen, waarde) in &velden {
+                if let Some(w) = waarde {
+                    if crate::uia::vul_veld(d, namen, w).is_err() {
+                        niet.push(format!("{} = {}", namen[0], w));
+                    }
+                }
+            }
+            if !niet.is_empty() {
+                return Err(format!("The GoldWave window is open, but these fields were not found by name: {}. Use read_window and set_field, then press enter.", niet.join(", ")));
+            }
+            computer::zet_voor(d);
+            computer::druk_combinatie(&[0x0D]);
+            std::thread::sleep(Duration::from_millis(800));
+            let nu = voorop();
+            let mut r = format!("Done in GoldWave: {}.", doe);
+            if nu != h {
+                r.push_str(&format!(" A window is open now ({}): use read_window, GoldWave may ask something.", computer::titel(nu)));
+            }
+            Ok(r)
         }
         "save_as" | "save_selection_as" => {
             let p = computer::pad(&g.s("path"))?;

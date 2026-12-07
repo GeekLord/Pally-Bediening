@@ -1,4 +1,4 @@
-Wijzigingen in Pally Bediening
+﻿Wijzigingen in Pally Bediening
 
 Versie 0.0.0.1 (december 2026), testversie
 - Helemaal nieuw gemaakt in Rust: sneller en zonder extra onderdelen.
@@ -6,6 +6,7 @@ Versie 0.0.0.1 (december 2026), testversie
 - Pally kan je computer bedienen: programma's, vensters, toetsen, typen, klikken, menu's, bestanden en mappen, externe schijven en clouddiensten (Dropbox, pCloud, OneDrive, Google Drive, iCloud, Box, MEGA).
 - Word, Excel, PDF, tekst en RTF: maken, lezen, schrijven en opslaan.
 - GoldWave: nieuw, opnemen, stoppen, openen, tot op de duizendste seconde selecteren, kopiëren, in een nieuw bestand plakken, opslaan onder een naam, en alle effecten via het menu.
+- GoldWave mixen: mixen met Control M (op een tijd en met een volume), overgang (crossfade), plakken aan het begin of eind, stilte invoegen, fade in en fade out, volume, normaliseren, cue-punten en bestanden samenvoegen. Ook een hele map met liedjes en jingles na elkaar.
 - Alles van Desktop Commander: processen, bestanden bewerken, zoeken in bestanden.
 - Via WhatsApp: Pally herhaalt eerst wat Pally begrepen heeft; pas na jouw ja doet je computer het.
 - Starten met Windows als beheerder.

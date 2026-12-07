@@ -1,4 +1,4 @@
-Handleiding Pally Bediening
+﻿Handleiding Pally Bediening
 
 Met Pally Bediening praat je op je computer met Pally. Pally kan ook je computer voor je bedienen: programma's openen, vensters lezen, typen, klikken, bestanden maken in Word, Excel of als PDF, opslaan in Documenten, op een externe schijf of in de cloud (Dropbox, pCloud, OneDrive, Google Drive), en werken in GoldWave. Je kunt Pally ook via WhatsApp vragen iets op je computer te doen.
 Het programma werkt helemaal met het toetsenbord, en met JAWS, NVDA en Verteller.
@@ -41,6 +41,10 @@ Vraag het gewoon, bijvoorbeeld:
 - Zet het bestand rapport.pdf van het bureaublad op mijn externe schijf.
 - Open GoldWave, maak een nieuw bestand en neem op.
 - Open in GoldWave interview.wav, selecteer van 1 minuut 12,5 tot 2 minuten 3, kopieer dat naar een nieuw bestand en sla het op als Fragment.
+- Mixen in GoldWave: open lied1.wav en lied2.wav, kopieer lied2 en laat het met een overgang van 4 seconden achter lied1 lopen.
+- Zet de jingle achter het nummer (plakken aan het eind), of mix de achtergrondmuziek 12 dB zachter onder je stem vanaf 0,5 seconde.
+- Mix alle bestanden uit de map Uitzending na elkaar: de liedjes met een overgang van 3 seconden, de jingles er gewoon tussen.
+  Het programma doet dat stap voor stap (openen, kopiëren, overgang of plakken). Luister het daarna na: mixen is precies werk.
 - Wat staat er in het venster waar ik net was?
 - Lees de tekst op het scherm voor (ook in plaatjes en programma's die niets aan de schermlezer geven).
 - Zet het bestand verslag.docx op mijn USB-stick.
