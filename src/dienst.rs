@@ -886,8 +886,7 @@ fn vraag_lus(vragen: Arc<AtomicBool>) {
             volg_invoer();
             basis::schrijf("Hulpje: opdracht via WhatsApp op het inlogscherm.");
             let (r, gedaan) = g.vraag(&opdracht, Herkomst::OpAfstand);
-            let a = r.ok().flatten();
-            let _ = crate::pally::Bron::stuur(&crate::pally::Pally, &gesprek::afstand_klaar(&opdracht, a.as_deref(), &gedaan), &stop, &|_| {});
+            let _ = crate::pally::Bron::stuur(&crate::pally::Pally, &gesprek::afstand_klaar(&opdracht, &r, &gedaan), &stop, &|_| {});
         }
     }
 }

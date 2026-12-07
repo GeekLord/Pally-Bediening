@@ -72,6 +72,9 @@ fn roep_aan(params: &Value) -> Value {
     }
     let g = Gegevens(args);
     let wat = (a.beschrijf)(&g);
+    if noodstop_actief() {
+        return tekst_uit("REFUSED: the user pressed the emergency stop of Pally Bediening. Do nothing more on this computer for now; tell the user.".into(), true);
+    }
     if !mag(a, &g) {
         basis::schrijf(&format!("MCP (ander AI-programma), geweigerd: {}", wat));
         return tekst_uit("REFUSED: the user said no.".into(), true);
@@ -133,6 +136,22 @@ pub fn server() {
         let _ = uit.flush();
     }
     basis::schrijf("MCP-server gestopt.");
+}
+
+/// Noodknop: een bestandje met de tijd; 5 minuten lang weigert de MCP-server alles (dat draait in een ander proces).
+fn noodstop_pad() -> PathBuf {
+    basis::eigen_map().join("noodstop.txt")
+}
+
+pub fn zet_noodstop() {
+    let _ = std::fs::write(noodstop_pad(), chrono::Local::now().timestamp().to_string());
+}
+
+fn noodstop_actief() -> bool {
+    std::fs::read_to_string(noodstop_pad())
+        .ok()
+        .and_then(|s| s.trim().parse::<i64>().ok())
+        .is_some_and(|t| chrono::Local::now().timestamp() - t < 300)
 }
 
 // ---------------------------------------------------------------- [M03] Claude Desktop koppelen

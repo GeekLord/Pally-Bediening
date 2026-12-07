@@ -424,9 +424,15 @@ When they say yes, give the request again with <task confirmed=\"yes\">...</task
 }
 
 /// Na het uitvoeren: Pally vertellen hoe het ging.
-pub fn afstand_klaar(opdracht: &str, antwoord: Option<&str>, gedaan: &[String]) -> String {
-    let mut s = format!("[Pally Bediening] The request from WhatsApp \"{}\" is finished on the computer.\n", opdracht);
-    s.push_str(&format!("Result: {}\n", antwoord.filter(|a| !a.is_empty()).unwrap_or("(stopped before the end)")));
+pub fn afstand_klaar(opdracht: &str, uitkomst: &Result<Option<String>, String>, gedaan: &[String]) -> String {
+    let mut s = match uitkomst {
+        Ok(Some(a)) if !a.is_empty() => format!("[Pally Bediening] The request \"{}\" is finished on the computer.\nResult: {}\n", opdracht, a),
+        Ok(_) => format!("[Pally Bediening] The request \"{}\" was STOPPED on the computer before the end (the user or the emergency stop stopped it).\n", opdracht),
+        Err(e) => format!(
+            "[Pally Bediening] The request \"{}\" FAILED on the computer. Reason: {}\nIMPORTANT: tell the user clearly in WhatsApp that it did NOT work, and why, in simple words.\n",
+            opdracht, e
+        ),
+    };
     if !gedaan.is_empty() {
         s.push_str("Done on the computer:\n");
         for g in gedaan {

@@ -8,6 +8,8 @@ Let op: Pally is gemaakt door Pally Technologies, niet door de maker van Pally B
 
 1. Beginnen
 
+De eerste keer krijg je een korte rondleiding. Je vindt hem later terug in het menu Help, Rondleiding.
+
 1. Start Pally Bediening. Je komt in het vak "Je vraag aan Pally".
 2. De eerste keer koppel je het programma met je eigen Pally-account: druk Alt+P (menu Pally) en kies "Koppelen met Pally". Je hoort een koppelcode, bijvoorbeeld PALLY-AJSN44. Die staat ook al op het klembord. Ga naar WhatsApp, plak de code met Ctrl+V in je chat met Pally en verstuur hem. Na een paar seconden hoor je dat het gelukt is. Je hebt geen browser nodig. Was je niet snel genoeg, dan verloopt de code; het programma haalt dan vanzelf een nieuwe en leest die voor. Dit hoef je maar één keer te doen.
 3. Typ je vraag en druk Enter. Het antwoord van Pally wordt voorgelezen en komt in de lijst "Gesprek".
@@ -23,6 +25,7 @@ Met Tab ga je langs:
 Sneltoetsen:
 - Ctrl+Alt+P: vanuit elk programma naar Pally Bediening.
 - Escape: Pally stoppen.
+- Ctrl+Alt+Escape: de noodknop, vanuit elk programma. Die stopt alles meteen: Pally, opdrachten via WhatsApp, en Claude of een ander AI-programma (die mag dan 5 minuten niets).
 - F1: deze handleiding.
 - Ctrl+S: het gesprek bewaren in Documenten.
 - Ctrl+plus, Ctrl+min, Ctrl+0: letters groter, kleiner, normaal.
@@ -45,7 +48,7 @@ Vraag het gewoon, bijvoorbeeld:
 - Maak de computer op zolder wakker (als die computer dat ondersteunt).
 - Deel het bestand foto.jpg via Dropbox.
 
-Pally geeft het programma opdrachten, het programma voert ze uit en vertelt Pally wat er gebeurde. Zo werkt Pally stap voor stap tot het klaar is.
+Pally geeft het programma opdrachten, het programma voert ze uit en vertelt Pally wat er gebeurde. Zo werkt Pally stap voor stap tot het klaar is. Waren het meer stappen, dan komt er onderaan in het gesprek een lijstje van wat er op je computer gebeurde.
 
 Toestemming: voordat er iets verandert, vraagt het programma: "Pally wil: ...". Kies Ja (Alt+J), Ja voor alles bij deze vraag (Alt+A), Nee (Alt+N) of Stoppen (Alt+S). Bij gevaarlijke dingen (verwijderen, afsluiten, opdrachten uitvoeren) vraagt het altijd. In het menu Pally, Toestemming vragen, kies je hoe vaak het vraagt.
 Wil je dat Pally alleen praat en niets op je computer doet? Zet dan in het menu Pally het vinkje "Pally mag de computer besturen" uit.
@@ -71,6 +74,7 @@ Daarna kun je in WhatsApp zeggen of typen: "Neem mijn computer over en open Word
 In het menu WhatsApp kies je ook hoe vaak het programma kijkt (standaard elke minuut) en wat op afstand mag (standaard: wel wijzigingen, niets gevaarlijks). Op afstand vraagt het programma geen toestemming op het scherm, want je zit er waarschijnlijk niet achter.
 
 De computer moet aan staan en Pally Bediening moet draaien (ook op de achtergrond is goed).
+Lukt een opdracht niet, of lukt een geplande opdracht niet terwijl je weg bent, dan laat Pally je dat in WhatsApp weten, met de reden.
 
 
 5. Starten met Windows, als beheerder

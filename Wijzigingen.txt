@@ -20,3 +20,7 @@ Versie 0.0.0.1 (december 2026), testversie
 - Koppelen met Pally zonder browser: het programma leest de koppelcode voor en zet hem op het klembord; je stuurt hem in WhatsApp naar Pally. Een verlopen code wordt vanzelf vervangen.
 - De foutmelding bij het installeren ("Cannot focus a disabled or invisible window") is opgelost.
 - MCP: Claude Desktop, Claude Code en andere AI-programma's kunnen de computer bedienen via Pally Bediening (met toestemming bij wijzigingen). Pally kan zelf andere MCP-servers gebruiken (mcp.json).
+- Lijstje van wat er gebeurde na een klus met meer stappen.
+- Noodknop Ctrl+Alt+Escape: stopt alles meteen, ook Claude en opdrachten via WhatsApp.
+- Mislukt een opdracht via WhatsApp of een geplande opdracht, dan laat Pally je dat in WhatsApp weten, met de reden.
+- Rondleiding bij de eerste start (ook in het menu Help).

@@ -146,6 +146,36 @@ fn versturen() {
     stuur_taak(Taak::Vraag(vraag));
 }
 
+/// [H40] Na een klus met meer stappen: een kort lijstje van wat Pally op de computer deed.
+fn samenvatting(gedaan: &[String], melden: bool) {
+    if gedaan.len() < 2 {
+        return;
+    }
+    let mut s = format!("{} {}:\n", t("Wat er op de computer gebeurde,", "What happened on the computer,"), gedaan.len());
+    s = s.replacen(&format!(" {}:", gedaan.len()), &format!(" {} {}:", gedaan.len(), t("stappen", "steps")), 1);
+    for g in gedaan {
+        s.push_str(&format!("- {}\n", g));
+    }
+    toon(Wie::Computer, s.trim_end());
+    if melden {
+        meld(&format!("{} {}", gedaan.len(), t("stappen gedaan. Het lijstje staat onderaan in het gesprek.", "steps done. The list is at the bottom of the conversation.")));
+    }
+}
+
+/// [H41] Noodknop (Ctrl+Alt+Escape, overal): alles meteen stoppen, ook een ander AI-programma via MCP (5 minuten niets).
+pub fn noodstop() {
+    stop().store(true, Ordering::SeqCst);
+    crate::commander::stop_alles();
+    crate::mcp::stop_alles();
+    crate::mcp::zet_noodstop();
+    crate::extra::speel(crate::extra::Geluid::Fout);
+    basis::schrijf("Noodknop ingedrukt: alles gestopt.");
+    meld(&t(
+        "Noodknop: alles is gestopt. Pally, Claude en andere AI-programma's doen nu niets meer met je computer. Een nieuwe vraag mag weer.",
+        "Emergency stop: everything is stopped. Pally, Claude and other AI programs now do nothing more with your computer. You may ask something new again.",
+    ));
+}
+
 fn stoppen() {
     if BEZIG.load(Ordering::SeqCst) {
         stop().store(true, Ordering::SeqCst);
@@ -218,16 +248,22 @@ fn werker(rx: mpsc::Receiver<Taak>) {
             Taak::Gepland(o) => {
                 crate::extra::speel(crate::extra::Geluid::Begin);
                 toon(Wie::Computer, &format!("{}{}", t("Geplande opdracht: ", "Planned request: "), o));
-                let (r, _) = g.vraag(&o, Herkomst::OpAfstand);
+                let (r, gedaan) = g.vraag(&o, Herkomst::OpAfstand);
                 crate::extra::speel(if r.is_err() { crate::extra::Geluid::Fout } else { crate::extra::Geluid::Klaar });
-                if let Err(e) = r {
+                samenvatting(&gedaan, false);
+                if let Err(e) = &r {
                     toon(Wie::Computer, &format!("{}{}", t("Dat lukte niet: ", "That did not work: "), e));
+                    if gesprek::afstand_aan() {
+                        let s = AtomicBool::new(false);
+                        let _ = pally::Pally.stuur(&gesprek::afstand_klaar(&o, &r, &gedaan), &s, &|_| {});
+                    }
                 }
             }
             Taak::Vraag(v) => {
                 crate::extra::speel(crate::extra::Geluid::Begin);
-                let (r, _) = g.vraag(&v, Herkomst::Hier);
+                let (r, gedaan) = g.vraag(&v, Herkomst::Hier);
                 crate::extra::speel(if r.is_err() { crate::extra::Geluid::Fout } else { crate::extra::Geluid::Klaar });
+                samenvatting(&gedaan, true);
                 match r {
                     Err(e) => {
                         toon(Wie::Computer, &format!("{}{}", t("Dat lukte niet: ", "That did not work: "), e));
@@ -253,8 +289,12 @@ fn werker(rx: mpsc::Receiver<Taak>) {
                             toon(Wie::WhatsApp, &o);
                             spraak::zeg_zonder_log(&format!("{}{}", t("Opdracht via WhatsApp: ", "Request from WhatsApp: "), o));
                             let (r, gedaan) = g.vraag(&o, Herkomst::OpAfstand);
-                            let antwoord = r.ok().flatten();
-                            let _ = pally::Pally.stuur(&gesprek::afstand_klaar(&o, antwoord.as_deref(), &gedaan), &s, &|_| {});
+                            crate::extra::speel(if r.is_err() { crate::extra::Geluid::Fout } else { crate::extra::Geluid::Klaar });
+                            samenvatting(&gedaan, false);
+                            if let Err(e) = &r {
+                                basis::schrijf(&format!("Opdracht via WhatsApp mislukt; Pally laat het je weten: {}", e));
+                            }
+                            let _ = pally::Pally.stuur(&gesprek::afstand_klaar(&o, &r, &gedaan), &s, &|_| {});
                         }
                     }
                     Ok(None) => {}
@@ -845,6 +885,7 @@ fn maak_menu(v: &Venster) {
                 }),
                 item(t("Mail naar de ma&ker", "&Email the maker"), mail_maker),
                 item(t("Zoeken naar een &update", "Check for &updates"), || zoek_update(false)),
+                item(t("&Rondleiding", "&Tour"), || rondleiding(false)),
                 item(t("&Over Pally Bediening", "&About Pally Bediening"), over),
             ],
         ),
@@ -1055,6 +1096,7 @@ fn zoek_update(stil: bool) {
 
 const TIMER_VORIG: usize = 7;
 const SNELTOETS: i32 = 1;
+const NOODKNOP: i32 = 2;
 
 pub fn start(achtergrond: bool) {
     venster::zet_lettergrootte(basis::getal("letters", 12) as f32);
@@ -1125,6 +1167,10 @@ pub fn start(achtergrond: bool) {
                 }
                 None
             }
+            WM_HOTKEY if wp.0 as i32 == NOODKNOP => {
+                noodstop();
+                Some(LRESULT(0))
+            }
             WM_HOTKEY if wp.0 as i32 == SNELTOETS => {
                 haal_terug();
                 Some(LRESULT(0))
@@ -1133,6 +1179,7 @@ pub fn start(achtergrond: bool) {
                 unsafe {
                     let _ = KillTimer(hwnd, TIMER_VORIG);
                     let _ = windows::Win32::UI::Input::KeyboardAndMouse::UnregisterHotKey(hwnd, SNELTOETS);
+                    let _ = windows::Win32::UI::Input::KeyboardAndMouse::UnregisterHotKey(hwnd, NOODKNOP);
                 }
                 None
             }
@@ -1142,6 +1189,9 @@ pub fn start(achtergrond: bool) {
     unsafe {
         use windows::Win32::UI::Input::KeyboardAndMouse::{RegisterHotKey, MOD_ALT, MOD_CONTROL, MOD_NOREPEAT};
         let _ = SetTimer(hw, TIMER_VORIG, 400, None);
+        if RegisterHotKey(hw, NOODKNOP, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, 0x1B).is_err() {
+            basis::schrijf("Ctrl+Alt+Escape (noodknop) is al in gebruik door een ander programma.");
+        }
         if RegisterHotKey(hw, SNELTOETS, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, 'P' as u32).is_err() {
             basis::schrijf("Ctrl+Alt+P is al in gebruik door een ander programma.");
         }
@@ -1173,7 +1223,11 @@ pub fn start(achtergrond: bool) {
             let _ = ShowWindow(hw, SW_MAXIMIZE);
         }
         venster::focus(invoer);
-        if !pally::gekoppeld() {
+        let demo = std::env::args().any(|a| a.eq_ignore_ascii_case("--demo"));
+        if !demo && !basis::aan("rondleidinggehad", false) {
+            // De eerste keer: de rondleiding (na de start, zodat het venster er al staat).
+            venster::op_ui(|| rondleiding(true));
+        } else if !pally::gekoppeld() {
             spraak::zeg_zonder_log(&klaar_tekst());
         }
     }
@@ -1218,4 +1272,36 @@ pub fn start(achtergrond: bool) {
     stop().store(true, Ordering::SeqCst);
     crate::commander::stop_alles();
     crate::mcp::stop_alles();
+}
+
+// ---------------------------------------------------------------- [H42] rondleiding
+
+/// Bij de eerste start (en via Help, Rondleiding): stap voor stap uitleg, met OK verder en Annuleren stoppen.
+pub fn rondleiding(eerste: bool) {
+    use windows::core::HSTRING;
+    use windows::Win32::UI::WindowsAndMessaging::{MessageBoxW, IDOK, MB_ICONINFORMATION, MB_OKCANCEL};
+    basis::zet("rondleidinggehad", "aan");
+    let stappen: Vec<String> = vec![
+        t("Welkom bij Pally Bediening. Deze rondleiding duurt een minuut. Druk Enter voor de volgende stap, of Escape om te stoppen. Je kunt hem later terugvinden in het menu Help, Rondleiding.",
+          "Welcome to Pally Bediening. This tour takes a minute. Press Enter for the next step, or Escape to stop. You can find it again later in the Help menu, Tour."),
+        t("Stap 1: koppelen. De eerste keer koppel je het programma met je eigen Pally. Het programma geeft een code, bijvoorbeeld PALLY-AB12CD, en zet die op het klembord. Die plak je in WhatsApp in je chat met Pally en verstuur je. Dat hoeft maar één keer.",
+          "Step 1: linking. The first time, you link the program with your own Pally. The program gives a code, for example PALLY-AB12CD, and puts it on the clipboard. You paste it in WhatsApp in your chat with Pally and send it. You only do this once."),
+        t("Stap 2: vragen. Typ je vraag in het vak Je vraag aan Pally en druk Enter. Bijvoorbeeld: open Word en schrijf een brief aan Marie. Het antwoord wordt voorgelezen en komt in de lijst Gesprek. Met Tab ga je naar die lijst.",
+          "Step 2: asking. Type your question in the box Your question to Pally and press Enter. For example: open Word and write a letter to Marie. The answer is read aloud and appears in the list Conversation. Press Tab to get to that list."),
+        t("Stap 3: toestemming. Voordat Pally iets op je computer verandert, vraagt het programma of het mag. Kies Ja, Ja voor alles, Nee of Stoppen.",
+          "Step 3: permission. Before Pally changes something on your computer, the program asks whether that is OK. Choose Yes, Yes to all, No or Stop."),
+        t("Stap 4: belangrijke toetsen. Ctrl+Alt+P brengt je vanuit elk programma hier. Escape stopt Pally. Ctrl+Alt+Escape is de noodknop: die stopt alles meteen, ook Claude en opdrachten via WhatsApp. F1 opent de handleiding.",
+          "Step 4: important keys. Ctrl+Alt+P brings you here from any program. Escape stops Pally. Ctrl+Alt+Escape is the emergency stop: it stops everything at once, also Claude and requests through WhatsApp. F1 opens the manual."),
+        t("Stap 5: via WhatsApp. Wil je Pally ook iets op je computer laten doen als je er niet achter zit? Zet dan in het menu WhatsApp Op afstand werken aan. Pally herhaalt eerst wat Pally begrepen heeft; pas na jouw ja gebeurt het.",
+          "Step 5: through WhatsApp. Do you want Pally to do things on your computer when you are not sitting at it? Then turn on Work from a distance in the WhatsApp menu. Pally first repeats what Pally understood; only after your yes does it happen."),
+    ];
+    let titel = HSTRING::from(t("Rondleiding", "Tour"));
+    for s in &stappen {
+        if unsafe { MessageBoxW(h(&HOOFD), &HSTRING::from(s.as_str()), &titel, MB_OKCANCEL | MB_ICONINFORMATION) } != IDOK {
+            return;
+        }
+    }
+    if eerste && !pally::gekoppeld() && venster::ja_nee(h(&HOOFD), &t("Wil je nu koppelen met Pally?", "Do you want to link with Pally now?"), &t("Rondleiding", "Tour")) {
+        koppelen();
+    }
 }

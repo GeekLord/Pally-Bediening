@@ -8,6 +8,8 @@ Please note: Pally is made by Pally Technologies, not by the maker of Pally Bedi
 
 1. Getting started
 
+The first time you get a short tour. You can find it again later in the Help menu, Tour.
+
 1. Start Pally Bediening. You are in the box "Your question to Pally".
 2. The first time, link the program with your own Pally account: press Alt+P (Pally menu) and choose "Link with Pally". You hear a link code, for example PALLY-AJSN44. It is already on the clipboard. Go to WhatsApp, paste the code with Ctrl+V in your chat with Pally and send it. After a few seconds you hear that it worked. You do not need a browser. If you were not fast enough, the code expires; the program then gets a new one by itself and reads it aloud. You only do this once.
 3. Type your question and press Enter. Pally's answer is read aloud and goes into the list "Conversation".
@@ -23,6 +25,7 @@ With Tab you go through:
 Shortcuts:
 - Ctrl+Alt+P: from any program to Pally Bediening.
 - Escape: stop Pally.
+- Ctrl+Alt+Escape: the emergency stop, from any program. It stops everything at once: Pally, requests through WhatsApp, and Claude or another AI program (which may then do nothing for 5 minutes).
 - F1: this manual.
 - Ctrl+S: save the conversation in Documents.
 - Ctrl+plus, Ctrl+minus, Ctrl+0: letters bigger, smaller, normal.
@@ -45,7 +48,7 @@ Just ask, for example:
 - Wake up the computer in the attic (if that computer supports it).
 - Share the file photo.jpg via Dropbox.
 
-Pally gives the program commands, the program carries them out and tells Pally what happened. So Pally works step by step until it is done.
+Pally gives the program commands, the program carries them out and tells Pally what happened. So Pally works step by step until it is done. When there were more steps, a list of what happened on your computer appears at the bottom of the conversation.
 
 Permission: before anything changes, the program asks: "Pally wants to: ...". Choose Yes (Alt+Y), Yes to all for this request (Alt+A), No (Alt+N) or Stop (Alt+S). For dangerous things (deleting, shutting down, running commands) it always asks. In the Pally menu, Ask permission, you choose how often it asks.
 Do you want Pally only to talk and do nothing on your computer? Then uncheck "Pally may control the computer" in the Pally menu.
@@ -71,6 +74,7 @@ After that you can say or type in WhatsApp: "Take over my computer and open Word
 In the WhatsApp menu you also choose how often the program checks (every minute by default) and what is allowed from a distance (by default: changes, nothing dangerous). From a distance the program does not ask permission on the screen, because you are probably not at the computer.
 
 The computer must be on and Pally Bediening must be running (in the background is fine).
+If a request does not work, or a planned request does not work while you are away, Pally tells you so in WhatsApp, with the reason.
 
 
 5. Starting with Windows, as administrator
