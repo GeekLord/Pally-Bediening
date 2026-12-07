@@ -81,7 +81,7 @@ namespace PallyBediening
                     : Instellingen.Lees("afstandtoestemming", "wijzigingen") == "lezen"
                         ? "Only commands that look (no changes) are allowed from a distance.\r\n"
                         : "Commands run_command and power are not allowed from a distance.\r\n");
-                sb.Append("- Your final answer will be emailed to the user; if you can, also tell the user the result in WhatsApp.\r\n");
+                sb.Append("- When you are finished, the program sends you the result, so you can tell the user in WhatsApp.\r\n");
             }
             sb.Append("\r\nKNOWN FOLDERS:\r\n").Append(Computer.BekendeMappen()).Append("\r\n");
             sb.Append("Windows: ").Append(Computer.WindowsNaam()).Append(", language of the user: ").Append(Engels ? "English" : "Dutch").Append("\r\n\r\n");

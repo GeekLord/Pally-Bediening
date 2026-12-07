@@ -63,6 +63,18 @@ namespace PallyBediening
         }
 
         public bool Heeft(string naam) { return S(naam).Length > 0; }
+
+        // Een lijst (["a", "b"]), of één tekst met komma's of regels ertussen
+        public List<string> L(string naam)
+        {
+            var uit = new List<string>();
+            object o;
+            if (!d.TryGetValue(naam, out o) || o == null) return uit;
+            var lijst = o as System.Collections.IEnumerable;
+            if (lijst != null && !(o is string)) { foreach (object x in lijst) if (x != null) uit.Add(Convert.ToString(x, CultureInfo.InvariantCulture)); }
+            else foreach (string x in Convert.ToString(o, CultureInfo.InvariantCulture).Split(new[] { '\n', ';' }, StringSplitOptions.RemoveEmptyEntries)) uit.Add(x.Trim());
+            return uit;
+        }
     }
 
     class Actie
@@ -118,8 +130,8 @@ namespace PallyBediening
                 g => T("De map bekijken: ", "Look in the folder: ") + g.S("folder"), g => Bestanden(g.S("folder"), g.S("pattern", "*")));
             nieuw("find_files", "Search files by name, including subfolders. {\"folder\": where to start, \"name\": part of the file name}", Risico.Lezen,
                 g => T("Bestanden zoeken met ", "Search files named ") + g.S("name") + T(" in ", " in ") + g.S("folder"), g => ZoekBestanden(g.S("folder"), g.S("name")));
-            nieuw("read_file", "Read a text file or Word document (.txt, .docx, .csv, .md, .html, ...). {\"path\": file}", Risico.Lezen,
-                g => T("Het bestand lezen: ", "Read the file: ") + g.S("path"), g => LeesBestand(g.S("path")));
+            nieuw("read_file", "Read a text file, Word document (.docx), Excel workbook (.xlsx) or PDF. For long files read part of it: {\"path\": file, \"offset\": optional first line (0 = start, negative = from the end, like -20 for the last 20 lines), \"length\": optional number of lines}", Risico.Lezen,
+                g => T("Het bestand lezen: ", "Read the file: ") + g.S("path"), g => LeesBestand(g.S("path"), g.I("offset", 0), g.I("length", 0)));
             nieuw("system_info", "Date, time, Windows version, battery, memory, disks and the active window.", Risico.Lezen,
                 g => T("Gegevens van de computer bekijken", "Look at computer information"), g => Systeem());
             nieuw("read_clipboard", "Read the text on the clipboard.", Risico.Lezen,
@@ -168,6 +180,9 @@ namespace PallyBediening
                 g => T("Deze PowerShell-opdracht uitvoeren als beheerder: ", "Run this PowerShell command as administrator: ") + g.S("command"), g => PowerShell(g.S("command")));
             nieuw("power", "Lock, sign out, sleep, restart or shut down the computer. {\"do\": lock|sign_out|sleep|restart|shutdown}", Risico.Gevaarlijk,
                 g => AanUitTekst(g.S("do")), g => AanUit(g.S("do")));
+
+            // Alles wat Desktop Commander kan (Commander.cs)
+            Commander.Voeg(l);
             return l;
         }
 
@@ -855,7 +870,7 @@ namespace PallyBediening
 
         static readonly string[] TekstSoorten = { ".txt", ".csv", ".md", ".log", ".json", ".xml", ".html", ".htm", ".ini", ".cfg", ".bat", ".ps1", ".cs", ".py", ".js", ".css", ".srt", ".rtf", ".reg", ".yml", ".yaml" };
 
-        static string LeesBestand(string pad)
+        public static string LeesBestand(string pad, int offset, int lengte)
         {
             string p = Pad(pad);
             if (!File.Exists(p)) throw new OpdrachtFout("File not found: " + p);
@@ -869,16 +884,33 @@ namespace PallyBediening
                     if (e == null) throw new OpdrachtFout("This Word file has no text.");
                     string xml;
                     using (var r = new StreamReader(e.Open(), Encoding.UTF8)) xml = r.ReadToEnd();
-                    xml = Regex.Replace(xml, @"</w:p>", "\n");
+                    xml = Regex.Replace(xml, @"</w:p>", "\r\n");
                     xml = Regex.Replace(xml, @"<w:tab/>", "\t");
                     tekst = System.Net.WebUtility.HtmlDecode(Regex.Replace(xml, @"<[^>]+>", ""));
                 }
             }
-            else if (Array.IndexOf(TekstSoorten, ext) >= 0 || new FileInfo(p).Length < 200000 && !IsBinair(p))
-                tekst = File.ReadAllText(p);
+            else if (ext == ".xlsx" || ext == ".xlsm") tekst = Commander.LeesExcel(p);
+            else if (ext == ".pdf") tekst = Commander.LeesPdf(p);
+            else if (IsTekst(p)) tekst = File.ReadAllText(p);
             else throw new OpdrachtFout("This is not a text file (" + ext + "); use open_file to open it in its program.");
-            if (tekst.Length > 20000) tekst = tekst.Substring(0, 20000) + "\r\n... (cut off after 20000 characters)";
+
+            // Een stuk: vanaf regel offset, lengte regels (negatief = vanaf het eind)
+            if (offset != 0 || lengte > 0)
+            {
+                string[] regels = tekst.Replace("\r\n", "\n").Split('\n');
+                int van = offset < 0 ? Math.Max(0, regels.Length + offset) : Math.Min(offset, regels.Length);
+                int aantal = lengte > 0 ? Math.Min(lengte, regels.Length - van) : regels.Length - van;
+                tekst = "Lines " + (van + 1) + " to " + (van + aantal) + " of " + regels.Length + ":\r\n" + string.Join("\r\n", regels, van, aantal);
+            }
+            if (tekst.Length > 20000) tekst = tekst.Substring(0, 20000) + "\r\n... (cut off after 20000 characters; use offset and length to read further)";
             return tekst.Length == 0 ? "The file is empty." : tekst;
+        }
+
+        public static bool IsTekst(string p)
+        {
+            string ext = Path.GetExtension(p).ToLowerInvariant();
+            if (Array.IndexOf(TekstSoorten, ext) >= 0) return true;
+            return !IsBinair(p);
         }
 
         static bool IsBinair(string p)

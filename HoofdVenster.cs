@@ -34,7 +34,7 @@ namespace PallyBediening
         readonly AutoResetEvent nieuwWerk = new AutoResetEvent(false);
         volatile bool bezig, afsluiten;
         ToolStripMenuItem menuAfstandAan, menuBesturen, menuTerug, menuWindows;
-        readonly List<ToolStripMenuItem> toestemmingKeuzes = new List<ToolStripMenuItem>(), afstandKeuzes = new List<ToolStripMenuItem>();
+        readonly List<ToolStripMenuItem> toestemmingKeuzes = new List<ToolStripMenuItem>(), afstandKeuzes = new List<ToolStripMenuItem>(), intervalKeuzes = new List<ToolStripMenuItem>();
         readonly bool demo;
 
         static readonly Color Achter = Color.FromArgb(246, 247, 251), Kaart = Color.White, Accent = Color.FromArgb(37, 99, 235), Zacht = Color.FromArgb(90, 98, 112);
@@ -116,13 +116,6 @@ namespace PallyBediening
                 return k;
             };
 
-            // [H03] Opdrachten uit WhatsApp komen in dezelfde wachtrij
-            OpAfstand.Ontvangen = o => OpUi(() =>
-            {
-                Voeg(T("WhatsApp", "WhatsApp"), o.Tekst, true);
-                VoegToe(o.Tekst, Bron.OpAfstand);
-            });
-
             // [H05] Bijhouden in welk venster je het laatst was
             vensterKijker = new System.Windows.Forms.Timer { Interval = 400 };
             vensterKijker.Tick += delegate
@@ -142,7 +135,6 @@ namespace PallyBediening
                 invoer.Focus();
                 if (demo) { Demo(); return; }
                 Welkom();
-                if (OpAfstand.Aan) OpAfstand.Start();
             };
             FormClosing += Sluiten;
             KeyDown += (s, e) => { if (e.KeyCode == Keys.Escape && bezig) { Stop(); e.Handled = true; e.SuppressKeyPress = true; } };
@@ -191,14 +183,26 @@ namespace PallyBediening
             Regel(pMenu, T("&Stop (Escape)", "&Stop (Escape)"), Stop);
 
             var wMenu = new ToolStripMenuItem("&WhatsApp");
-            Regel(wMenu, T("WhatsApp &instellen...", "&Set up WhatsApp..."), () => { using (var v = new AfstandVenster()) v.ShowDialog(this); PasToestandAan(); });
-            menuAfstandAan = Regel(wMenu, T("Opdrachten uit WhatsApp &uitvoeren", "&Carry out commands from WhatsApp"), WisselAfstand);
-            Regel(wMenu, T("&Nu in de mail kijken", "Check the mail &now"), () => Achtergrond(OpAfstand.Controleer));
+            menuAfstandAan = Regel(wMenu, T("Opdrachten uit WhatsApp &uitvoeren", "&Carry out requests from WhatsApp"), WisselAfstand);
+            Regel(wMenu, T("&Nu bij Pally kijken", "Check with Pally &now"), () =>
+            {
+                if (!OpAfstand.Aan) { Zeg(T("Zet eerst aan: Opdrachten uit WhatsApp uitvoeren.", "First switch on: Carry out requests from WhatsApp.")); return; }
+                OpAfstand.LaatstGekeken = DateTime.MinValue; nieuwWerk.Set(); Zeg(T("Ik kijk bij Pally.", "Checking with Pally."));
+            });
+            var hoeVaak = new ToolStripMenuItem(T("&Hoe vaak kijken", "&How often to check"));
+            foreach (int sec in new[] { 30, 60, 120, 300 })
+            {
+                int waarde = sec;
+                var r = Regel(hoeVaak, sec < 60 ? T("Elke &30 seconden", "Every &30 seconds") : sec == 60 ? T("Elke &minuut (standaard)", "Every &minute (default)") : T("Elke &", "Every &") + (sec / 60) + T(" minuten", " minutes"),
+                    () => { Instellingen.Zet("afstandinterval", waarde.ToString()); PasToestandAan(); Zeg(T("Ingesteld.", "Done.")); });
+                r.Tag = waarde.ToString();
+                intervalKeuzes.Add(r);
+            }
+            wMenu.DropDownItems.Add(hoeVaak);
             Regel(wMenu, T("&Bericht voor Pally kopiëren", "&Copy the message for Pally"), () =>
             {
-                if (OpAfstand.Adres.Length == 0) { Zeg(T("Stel eerst WhatsApp in.", "Set up WhatsApp first.")); return; }
                 Clipboard.SetText(OpAfstand.BerichtVoorPally());
-                Zeg(T("Het bericht staat op het klembord. Plak het in WhatsApp in je chat met Pally.", "The message is on the clipboard. Paste it in WhatsApp in your chat with Pally."));
+                Zeg(T("Het bericht staat op het klembord. Plak het in WhatsApp in je chat met Pally en verstuur het. Dat hoeft maar één keer.", "The message is on the clipboard. Paste it in WhatsApp in your chat with Pally and send it. You only need to do this once."));
             });
 
             var iMenu = new ToolStripMenuItem(T("&Instellingen", "&Settings"));
@@ -260,6 +264,7 @@ namespace PallyBediening
             string a = Instellingen.Lees("afstandtoestemming", "wijzigingen");
             foreach (var r in afstandKeuzes) r.Checked = (string)r.Tag == a;
             menuAfstandAan.Checked = OpAfstand.Aan;
+            foreach (var r in intervalKeuzes) r.Checked = (string)r.Tag == OpAfstand.Interval.ToString();
             menuBesturen.Checked = Instellingen.Aan("besturen", true);
             menuTerug.Checked = Instellingen.Aan("terug", true);
             menuWindows.Checked = Opstarten.Aan();
@@ -294,37 +299,71 @@ namespace PallyBediening
             if (bezig) Zeg(T("Ik doe dit als Pally klaar is met de vorige vraag.", "I'll do this when Pally has finished the previous question."));
         }
 
-        // [H03] Eén voor één afhandelen
+        // [H03] Eén voor één afhandelen. Is er niets te doen, dan (als het aan staat) bij Pally kijken of er
+        // opdrachten uit WhatsApp zijn [A01].
         void Werk()
         {
             while (!afsluiten)
             {
                 nieuwWerk.WaitOne(1000);
-                while (true)
+                while (!afsluiten)
                 {
                     KeyValuePair<string, Bron> v;
                     lock (wachtrij) { if (wachtrij.Count == 0) break; v = wachtrij.Dequeue(); }
-                    bezig = true;
-                    OpUi(() => { stop.Enabled = true; });
-                    string antwoord = null;
-                    try { antwoord = gesprek.Vraag(v.Key, v.Value); }
-                    catch (GeenToegangMeer ex) { antwoord = ex.Message; OpUi(() => Voeg("Computer", ex.Message, true)); }
-                    catch (Exception ex) { antwoord = T("Dat lukte niet met Pally. ", "That didn't work with Pally. ") + ex.Message; string a = antwoord; OpUi(() => Voeg("Computer", a, true)); Logboek.Fout("Gesprek", ex); }
-                    bezig = false;
-                    if (antwoord == null) OpUi(() => Voeg("Computer", T("Gestopt.", "Stopped."), true));
-                    if (v.Value == Bron.OpAfstand)
-                    {
-                        try { OpAfstand.MailTerug(v.Key, antwoord, gesprek.Gedaan); }
-                        catch (Exception ex) { Logboek.Fout("Resultaat terugmailen", ex); OpUi(() => Voeg("Computer", T("Het resultaat terugmailen lukte niet: ", "Mailing the result back failed: ") + ex.Message, true)); }
-                    }
-                    OpUi(() =>
-                    {
-                        stop.Enabled = false;
-                        toestand.Text = "";
-                        if (v.Value == Bron.Hier && Instellingen.Aan("terug", true)) { NaarVoren(); invoer.Focus(); }
-                    });
+                    Behandel(v.Key, v.Value);
                 }
+                if (!afsluiten && OpAfstand.Tijd) KijkBijPally();
             }
+        }
+
+        void KijkBijPally()
+        {
+            OpAfstand.VergeetOud();
+            OpAfstand.LaatstGekeken = DateTime.Now;
+            List<string> taken;
+            try
+            {
+                string antwoord = pally.Stuur(OpAfstand.Vraag(), () => afsluiten, null);
+                taken = OpAfstand.Lees(antwoord);
+                OpAfstand.Toestand = T("Laatst bij Pally gekeken om ", "Last checked with Pally at ") + DateTime.Now.ToString("HH:mm") + ".";
+            }
+            catch (GeenToegangMeer ex) { OpUi(() => Voeg("Computer", ex.Message, true)); return; }
+            catch (Exception ex)
+            {
+                OpAfstand.Toestand = T("Bij Pally kijken lukte niet: ", "Checking with Pally failed: ") + ex.Message;
+                Logboek.Schrijf("WhatsApp: bij Pally kijken lukte niet: " + ex.Message);
+                return;
+            }
+            foreach (string taak in taken)
+            {
+                string t = taak;
+                OpUi(() => Voeg("WhatsApp", t, true));
+                Behandel(t, Bron.OpAfstand);
+            }
+        }
+
+        void Behandel(string vraag, Bron bron)
+        {
+            bezig = true;
+            OpUi(() => { stop.Enabled = true; });
+            string antwoord = null;
+            try { antwoord = gesprek.Vraag(vraag, bron); }
+            catch (GeenToegangMeer ex) { antwoord = ex.Message; OpUi(() => Voeg("Computer", ex.Message, true)); }
+            catch (Exception ex) { antwoord = T("Dat lukte niet met Pally. ", "That didn't work with Pally. ") + ex.Message; string a = antwoord; OpUi(() => Voeg("Computer", a, true)); Logboek.Fout("Gesprek", ex); }
+            if (antwoord == null) OpUi(() => Voeg("Computer", T("Gestopt.", "Stopped."), true));
+            if (bron == Bron.OpAfstand)
+            {
+                // Pally vertellen hoe het ging, zodat Pally het in WhatsApp kan zeggen.
+                try { pally.Stuur(OpAfstand.Klaar(vraag, antwoord, gesprek.Gedaan), () => afsluiten, null); }
+                catch (Exception ex) { Logboek.Fout("Resultaat aan Pally", ex); }
+            }
+            bezig = false;
+            OpUi(() =>
+            {
+                stop.Enabled = false;
+                toestand.Text = "";
+                if (bron == Bron.Hier && Instellingen.Aan("terug", true)) { NaarVoren(); invoer.Focus(); }
+            });
         }
 
         void Stop()
@@ -412,18 +451,15 @@ namespace PallyBediening
         // ----- WhatsApp -----
         void WisselAfstand()
         {
-            if (!OpAfstand.Aan && (OpAfstand.Adres.Length == 0 || OpAfstand.Wachtwoord() == null))
-            {
-                using (var v = new AfstandVenster()) v.ShowDialog(this);
-                PasToestandAan();
-                return;
-            }
+            if (!OpAfstand.Aan && !Pally.Gekoppeld) { Zeg(T("Koppel eerst met Pally: menu Pally, Koppelen met Pally.", "First link to Pally: Pally menu, Link to Pally.")); return; }
             bool aan = !OpAfstand.Aan;
             Instellingen.Zet("afstand", aan);
-            if (aan) { Instellingen.Zet("afstandvanaf", DateTime.Now.ToString("o")); OpAfstand.Start(); }
-            else OpAfstand.Stop();
+            OpAfstand.LaatstGekeken = DateTime.MinValue;
             PasToestandAan();
-            Zeg(aan ? T("Aan: opdrachten uit WhatsApp worden uitgevoerd.", "On: commands from WhatsApp will be carried out.") : T("Uit: opdrachten uit WhatsApp worden niet meer uitgevoerd.", "Off: commands from WhatsApp are no longer carried out."));
+            nieuwWerk.Set();
+            Zeg(aan ? T("Aan: het programma vraagt Pally elke ", "On: the program asks Pally every ") + OpAfstand.Interval + T(" seconden of je in WhatsApp iets voor je computer hebt gevraagd. Heb je Pally al het bericht gestuurd? Dat staat in het menu WhatsApp, Bericht voor Pally kopiëren.",
+                        " seconds whether you asked for something for your computer in WhatsApp. Have you sent Pally the message yet? See the WhatsApp menu, Copy the message for Pally.")
+                    : T("Uit: het programma vraagt Pally niet meer om opdrachten uit WhatsApp.", "Off: the program no longer asks Pally for requests from WhatsApp."));
         }
 
         void WisselWindows()
@@ -506,7 +542,6 @@ namespace PallyBediening
             }
             afsluiten = true;
             gesprek.Stoppen = true;
-            OpAfstand.Stop();
             nieuwWerk.Set();
             try { Win32.UnregisterHotKey(Handle, 1); } catch { }
         }
