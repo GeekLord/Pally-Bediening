@@ -12,8 +12,8 @@ use crate::basis::{self, t};
 use base64::Engine;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::io::{Read, Write};
-use std::net::{TcpListener, TcpStream};
+use std::io::Read;
+use std::net::TcpListener;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
@@ -197,9 +197,8 @@ fn willekeurig(n: usize) -> String {
 // ---------------------------------------------------------------- koppelen
 
 /// Koppelen: opent de browser (Firefox) en wacht tot Pally terugstuurt. Geeft een tekst voor de gebruiker.
-pub fn koppel(stop: &AtomicBool) -> Result<String, String> {
+pub fn koppel(stop: &AtomicBool, toon_code: &dyn Fn(&str)) -> Result<String, String> {
     let luisteraar = TcpListener::bind("127.0.0.1:0").map_err(|e| e.to_string())?;
-    luisteraar.set_nonblocking(true).map_err(|e| e.to_string())?;
     let poort = luisteraar.local_addr().map_err(|e| e.to_string())?.port();
     let redirect = format!("http://127.0.0.1:{}/callback", poort);
 
@@ -229,48 +228,71 @@ pub fn koppel(stop: &AtomicBool) -> Result<String, String> {
         staat,
         url_enc(MCP)
     );
-    crate::computer::open_website(&url)?;
-
-    // 3. Wachten tot de browser terugkomt (hoogstens 15 minuten)
+    // 3. Pally geeft een code (bijvoorbeeld PALLY-AJSN44). Die stuur je zelf in je chat met Pally (WhatsApp).
+    //    Het programma haalt de pagina zelf op (geen browser nodig), leest de code voor en kijkt elke 2 seconden
+    //    of Pally hem heeft. Verloopt de code, dan haalt het vanzelf een nieuwe.
     let grens = Instant::now() + Duration::from_secs(15 * 60);
-    let code = loop {
-        if stop.load(Ordering::SeqCst) {
-            return Err(t("Gestopt met koppelen.", "Linking stopped."));
-        }
-        if Instant::now() > grens {
-            return Err(t("Het duurde langer dan 15 minuten. Kies nog een keer Koppelen.", "It took longer than 15 minutes. Choose Link again."));
-        }
-        let (mut s, _) = match luisteraar.accept() {
-            Ok(x) => x,
-            Err(_) => {
-                std::thread::sleep(Duration::from_millis(200));
-                continue;
+    let mut code = String::new();
+    'buiten: loop {
+        let pagina_tekst = {
+            let mut r = agent().get(&url).header("Accept", "text/html").call().map_err(geen_internet)?;
+            if r.status().as_u16() >= 300 {
+                basis::fout("Pally koppelpagina", r.status());
+                return Err(fout_tekst(r.status().as_u16()));
             }
+            r.body_mut().with_config().limit(2 * 1024 * 1024).read_to_string().map_err(geen_internet)?
         };
-        let _ = s.set_nonblocking(false);
-        let _ = s.set_read_timeout(Some(Duration::from_secs(10)));
-        let Some(p) = lees_verzoek(&mut s) else {
-            pagina(&mut s, 404, &t("Niet gevonden", "Not found"), "");
-            continue;
+        let sessie = regex::Regex::new(r#"const session="([^"]+)""#).unwrap().captures(&pagina_tekst).map(|c| c[1].to_string());
+        let pally_code = regex::Regex::new(r"PALLY-[A-Z0-9]{4,12}").unwrap().find(&pagina_tekst).map(|m| m.as_str().to_string());
+        let (Some(sessie), Some(pally_code)) = (sessie, pally_code) else {
+            basis::fout("Pally koppelpagina", basis::kort(&pagina_tekst, 300));
+            return Err(t("Pally gaf geen koppelcode. Probeer het later nog eens.", "Pally did not give a link code. Please try again later."));
         };
-        let get = |k: &str| p.iter().find(|(a, _)| a == k).map(|(_, b)| b.clone());
-        if get("error").is_some_and(|f| !f.is_empty()) {
-            pagina(&mut s, 200, &t("Koppelen is niet gelukt", "Linking didn't work"), &t("Pally gaf geen toestemming. Ga terug naar Pally Bediening.", "Pally didn't give permission. Go back to Pally Bediening."));
-            return Err(t("Pally gaf geen toestemming.", "Pally didn't give permission."));
-        }
-        match (get("state"), get("code")) {
-            (Some(st), Some(c)) if st == staat => {
-                pagina(
-                    &mut s,
-                    200,
-                    &t("Gekoppeld met Pally", "Linked to Pally"),
-                    &(t("Het is gelukt. Je kunt dit tabblad sluiten en teruggaan naar Pally Bediening. ", "It worked. You can close this tab and go back to Pally Bediening. ") + &verklaring()),
-                );
-                break c;
+        toon_code(&pally_code);
+        let status_url = format!("{}/mcp/oauth/authorize/status?session={}", BASIS, url_enc(&sessie));
+        loop {
+            if stop.load(Ordering::SeqCst) {
+                return Err(t("Gestopt met koppelen.", "Linking stopped."));
             }
-            _ => pagina(&mut s, 400, &t("Onbekend verzoek", "Unknown request"), ""),
+            if Instant::now() > grens {
+                return Err(t("Het duurde langer dan 15 minuten. Kies nog een keer Koppelen.", "It took longer than 15 minutes. Choose Link again."));
+            }
+            std::thread::sleep(Duration::from_secs(2));
+            let antw = match agent().get(&status_url).header("Accept", "application/json").call() {
+                Ok(mut r) => r.body_mut().read_to_string().unwrap_or_default(),
+                Err(_) => continue,
+            };
+            let v: Value = serde_json::from_str(&antw).unwrap_or(Value::Null);
+            match v["status"].as_str().unwrap_or("") {
+                "completed" => {
+                    let terug = v["redirect_url"].as_str().unwrap_or("").to_string();
+                    let q = terug.split_once('?').map(|x| x.1).unwrap_or("");
+                    let mut st = String::new();
+                    for paar in q.split('&') {
+                        if let Some((a, b)) = paar.split_once('=') {
+                            match a {
+                                "code" => code = url_dec(b),
+                                "state" => st = url_dec(b),
+                                "error" => return Err(t("Pally gaf geen toestemming.", "Pally didn't give permission.")),
+                                _ => {}
+                            }
+                        }
+                    }
+                    if code.is_empty() || st != staat {
+                        basis::fout("Pally koppelen", "geen code of verkeerde state in redirect_url");
+                        return Err(t("Pally stuurde een onbekend antwoord. Kies nog een keer Koppelen.", "Pally sent an unknown answer. Choose Link again."));
+                    }
+                    break 'buiten;
+                }
+                "expired" => {
+                    basis::schrijf("Koppelcode verlopen; nieuwe code opgehaald.");
+                    continue 'buiten;
+                }
+                _ => {}
+            }
         }
-    };
+    }
+    drop(luisteraar);
 
     // 4. De code inwisselen voor de sleutel
     let mut k = Koppeling { client_id: client_id.clone(), redirect_uri: redirect.clone(), ..Default::default() };
@@ -291,53 +313,6 @@ pub fn koppel(stop: &AtomicBool) -> Result<String, String> {
         "Gelukt: Pally Bediening is gekoppeld met Pally. Typ je vraag in het vak Bericht aan Pally en druk op Enter.",
         "Done: Pally Bediening is linked to Pally. Type your question in the Message to Pally box and press Enter.",
     ))
-}
-
-fn lees_verzoek(s: &mut TcpStream) -> Option<Vec<(String, String)>> {
-    let mut buf = Vec::new();
-    let mut stuk = [0u8; 4096];
-    while !buf.windows(4).any(|w| w == b"\r\n\r\n") && buf.len() < 65536 {
-        match s.read(&mut stuk) {
-            Ok(0) | Err(_) => break,
-            Ok(n) => buf.extend_from_slice(&stuk[..n]),
-        }
-    }
-    let tekst = String::from_utf8_lossy(&buf);
-    let eerste = tekst.lines().next()?;
-    let pad = eerste.split(' ').nth(1)?;
-    if !pad.starts_with("/callback") {
-        return None;
-    }
-    let mut uit = vec![];
-    if let Some((_, q)) = pad.split_once('?') {
-        for paar in q.split('&') {
-            if let Some((a, b)) = paar.split_once('=') {
-                uit.push((url_dec(a), url_dec(b)));
-            }
-        }
-    }
-    Some(uit)
-}
-
-fn html(s: &str) -> String {
-    s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
-}
-
-/// Een eenvoudige, toegankelijke pagina voor de browser (met taal, titel, kop en hoofdgebied).
-fn pagina(s: &mut TcpStream, status: u16, kop: &str, tekst: &str) {
-    let lijf = format!(
-        "<!DOCTYPE html><html lang=\"{}\"><head><meta charset=\"utf-8\"><title>{} - Pally Bediening</title>\
-<style>body{{font:1.25rem/1.6 'Segoe UI',sans-serif;background:#f4f1ea;color:#1f2328;margin:3rem}}main{{max-width:40rem}}h1{{color:#1e5e4e}}</style>\
-</head><body><main><h1>{}</h1>{}</main></body></html>",
-        basis::taalcode(),
-        html(kop),
-        html(kop),
-        if tekst.is_empty() { String::new() } else { format!("<p>{}</p>", html(tekst)) }
-    );
-    let kopregels = format!("HTTP/1.1 {} OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", status, lijf.len());
-    let _ = s.write_all(kopregels.as_bytes());
-    let _ = s.write_all(lijf.as_bytes());
-    let _ = s.flush();
 }
 
 fn haal_sleutel(formulier: &str, k: &mut Koppeling) -> Result<(), String> {

@@ -366,10 +366,26 @@ fn koppelen() {
         meld(&t("Pally is nog bezig. Probeer het zo nog eens.", "Pally is still busy. Try again in a moment."));
         return;
     }
-    meld(&t("Firefox gaat open. Log daar in bij Pally en geef toestemming. Daarna kom je vanzelf terug.", "Firefox opens. Sign in to Pally there and give permission. Then come back here."));
+    meld(&t("Even geduld: Pally Bediening vraagt een koppelcode aan Pally.", "One moment: Pally Bediening asks Pally for a link code."));
     std::thread::spawn(|| {
         stop().store(false, Ordering::SeqCst);
-        let r = pally::koppel(stop());
+        let r = pally::koppel(stop(), &|code: &str| {
+            // De code op het klembord, en voorlezen letter voor letter (zodat de schermlezer hem goed uitspreekt).
+            let _ = crate::computer::zet_klembord(code);
+            let los: String = code.chars().map(|c| if c == '-' { ", ".to_string() } else { format!("{} ", c) }).collect();
+            meld(&format!(
+                "{}{}{}{}",
+                t("Je koppelcode is ", "Your link code is "),
+                code,
+                t(
+                    ". Hij staat op het klembord. Stuur hem nu in WhatsApp naar Pally: plak hem met Ctrl+V en verstuur. Daarna gaat het vanzelf verder. Letter voor letter: ",
+                    ". It is on the clipboard. Send it to Pally in WhatsApp now: paste it with Ctrl+V and send. Then it continues by itself. Letter by letter: ",
+                ),
+                los.trim_end()
+            ));
+            let c = code.to_string();
+            venster::op_ui(move || venster::zet_tekst(h(&STATUS), &format!("{}{}", t("Koppelcode voor Pally: ", "Link code for Pally: "), c)));
+        });
         BEZIG.store(false, Ordering::SeqCst);
         match r {
             Ok(s) => {

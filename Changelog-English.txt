@@ -17,3 +17,5 @@ Version 0.0.0.1 (December 2026), test version
 - With the mouse: balloons in the conversation and a right-click menu.
 - Checks for updates itself, and checks that an update really comes from the maker.
 - Alt+F4 asks: exit (Yes), run in the background (No) or do nothing (Cancel).
+- Linking with Pally without a browser: the program reads the link code aloud and puts it on the clipboard; you send it to Pally in WhatsApp. An expired code is replaced by itself.
+- The error during installation ("Cannot focus a disabled or invisible window") is fixed.

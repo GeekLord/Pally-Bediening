@@ -86,7 +86,9 @@ Filename: "{app}\PallyBediening.exe"; Description: "{cm:NuStarten}"; Flags: nowa
 // Op elk scherm staat de focus meteen op Volgende, Installeren of Voltooien. De vakjes bereik je met Shift+Tab.
 procedure CurPageChanged(CurPageID: Integer);
 begin
-  WizardForm.ActiveControl := WizardForm.NextButton;
+  // Alleen als de knop er is: tijdens het installeren is hij verborgen (anders: "Cannot focus a disabled or invisible window").
+  if WizardForm.NextButton.Visible and WizardForm.NextButton.Enabled and WizardForm.Visible then
+    WizardForm.ActiveControl := WizardForm.NextButton;
 end;
 
 function HandleidingNaam(Param: String): String;
