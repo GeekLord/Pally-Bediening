@@ -1079,7 +1079,7 @@ pub fn cloudmappen() -> Vec<(&'static str, PathBuf)> {
     uit
 }
 
-fn bekende_map(naam: &str) -> Option<PathBuf> {
+pub fn bekende_map(naam: &str) -> Option<PathBuf> {
     use windows::Win32::UI::Shell::*;
     let n = naam.to_lowercase();
     let w = |id: &windows::core::GUID| bekende_map_windows(id);
