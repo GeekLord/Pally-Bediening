@@ -15,7 +15,7 @@
 use crate::basis::{self, kort, t};
 use crate::computer::{self, Actie, Gegevens, Risico, Uitkomst};
 use std::io::Write;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 pub fn voeg(l: &mut Vec<Actie>) {
@@ -533,7 +533,8 @@ MIXING (copy the other sound to the clipboard first with select_all + copy in it
 \"insert_silence\" (\"duration\": seconds), \"fade_in\" / \"fade_out\" (on the selection; \"volume_db\": start or end volume, default -160 = silence), \
 \"change_volume\" (\"volume_db\"), \"maximize\" (normalize; \"volume_db\" default -1), \"loudness\" (opens the window: read_window), \"trim_silence\" (Ctrl+Backspace), \
 \"cue\" (Q: cue point at the start marker), \"next_cue\", \"previous_cue\", \"merge_files\" (Tools > File Merger: joins whole files one after another; then read_window). \
-To mix a list of songs and jingles in a row: open the first song; for each next file: open it, select_all, copy, focus the first sound window (menu Window in GoldWave), select_all, then crossfade (songs) or paste_end (jingle). \
+\"mix_sequence\" (mixes a whole numbered series (01, 02, 03 ...) in one go into the big file: first joins them sample-exact one after another, no gaps and no overlap, in number order, then mixes the result at the finish marker / cursor of the big file. \"folder\": the folder with the files (best), or \"files\": list of paths; without both it takes the sound windows already open in GoldWave; \"target\": name of the big file (default: the window in front now); \"volume_db\": optional). Use this when the user asks to mix a series of files in. \
+To mix a list of songs and jingles in a row WITH crossfades: open the first song; for each next file: open it, select_all, copy, focus the first sound window (menu Window in GoldWave), select_all, then crossfade (songs) or paste_end (jingle). \
 To put music under speech: copy the music, go to the speech sound, select from where the music must start, then mix with volume_db -12 (or lower). Listen with play_selection to check}. \
 For all effects and other commands (Effect > Volume > Fade In, Effect > Filter > Noise Reduction, ...) use the command menu with window GoldWave, then read_window to fill in the effect window. \
 After save_as or new, use read_window: GoldWave may ask a question (overwrite, attributes).";
@@ -565,6 +566,8 @@ fn goldwave_tekst(g: &Gegevens) -> String {
         "save_as" => t("opslaan als ", "save as ") + &p,
         "save_selection_as" => t("de selectie opslaan als ", "save the selection as ") + &p,
         "keys" => t("toetsen: ", "keys: ") + &g.s("keys"),
+        "mix" => t("mixen op de eindmarkering", "mix at the finish marker"),
+        "mix_sequence" => t("een hele reeks na elkaar inmixen op de eindmarkering", "mix a whole series in a row at the finish marker"),
         _ => doe.clone(),
     };
     format!("GoldWave: {}", wat)
@@ -612,6 +615,8 @@ fn goldwave_toetsen() -> std::collections::BTreeMap<String, String> {
         ("loudness", "menu: Effect > Volume > Loudness"),
         ("insert_silence", "menu: Edit > Insert Silence"),
         ("merge_files", "menu: Tools > File Merger"),
+        ("close", "menu: File > Close"),
+        ("window_menu", "Window"),
     ];
     let mut m: std::collections::BTreeMap<String, String> = standaard.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect();
     let pad = basis::eigen_map().join("goldwave.txt");
@@ -719,6 +724,156 @@ fn vul_bestandsnaam(dialoog: windows::Win32::Foundation::HWND, pad: &Path) -> Re
         String::new()
     };
     Ok(format!("Filled in {} and pressed Enter.{}", p, vraag))
+}
+
+const GELUID_EXT: &[&str] = &["wav", "mp3", "flac", "ogg", "opus", "m4a", "aac", "aif", "aiff", "wma", "mp2", "au", "snd", "w64"];
+
+/// De naam van het geluid uit de titel van GoldWave ("GoldWave - [naam.wav]" of "naam.wav - GoldWave").
+fn gw_naam(titel: &str) -> String {
+    if let (Some(a), Some(b)) = (titel.find('['), titel.rfind(']')) {
+        if b > a {
+            return titel[a + 1..b].trim().to_string();
+        }
+    }
+    titel.split(" - ").map(|d| d.trim()).find(|d| !d.to_lowercase().starts_with("goldwave") && !d.is_empty()).unwrap_or("").to_string()
+}
+
+/// Volgorde op het eerste getal in de naam (01, 2, 10 ...), daarna op naam.
+fn reeks_sleutel(naam: &str) -> (u64, String) {
+    let bestand = naam.rsplit(['\\', '/']).next().unwrap_or(naam).to_lowercase();
+    let cijfers: String = bestand.chars().skip_while(|c| !c.is_ascii_digit()).take_while(|c| c.is_ascii_digit()).collect();
+    (cijfers.parse().unwrap_or(u64::MAX), bestand)
+}
+
+/// Wachten tot GoldWave klaar is (geen voortgangsvenster meer voorop).
+fn gw_rustig(h: windows::Win32::Foundation::HWND, seconden: u64) {
+    std::thread::sleep(Duration::from_millis(500));
+    for _ in 0..seconden * 4 {
+        if voorop() == h {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(250));
+    }
+}
+
+/// Naar een geluidsvenster in GoldWave gaan via het menu Window.
+fn gw_naar(h: windows::Win32::Foundation::HWND, toetsen: &std::collections::BTreeMap<String, String>, naam: &str) -> Result<(), String> {
+    if gw_naam(&computer::titel(h)).eq_ignore_ascii_case(naam) {
+        return Ok(());
+    }
+    let menu = toetsen.get("window_menu").cloned().unwrap_or_else(|| "Window".into());
+    crate::uia::menu_pad(h, &[menu, naam.to_string()]).map_err(|e| format!("Could not go to the sound \"{}\" through the Window menu: {}", naam, e))?;
+    gw_rustig(h, 10);
+    Ok(())
+}
+
+/// Een hele genummerde reeks in één keer inmixen (Jaap, 7 dec 2026): eerst precies achter elkaar plakken
+/// (Ctrl+E, sample-precies, geen gat en geen overlap), dan het geheel mixen op de eindmarkering van het grote bestand.
+fn gw_reeks(g: &Gegevens, h: windows::Win32::Foundation::HWND, toetsen: &std::collections::BTreeMap<String, String>) -> Uitkomst {
+    let toets = |naam: &str| toetsen.get(naam).cloned().unwrap_or_default();
+    let doel = if g.s("target").is_empty() { gw_naam(&computer::titel(h)) } else { g.s("target") };
+    if doel.is_empty() {
+        return Err("Could not tell which sound is the big file. Give \"target\" (its name as in the GoldWave Window menu).".into());
+    }
+    // De bestanden: uit een map, een lijst, of de vensters die al open zijn.
+    let mut paden: Vec<PathBuf> = vec![];
+    if !g.s("folder").is_empty() {
+        let map = computer::pad(&g.s("folder"))?;
+        for e in std::fs::read_dir(&map).map_err(|e| format!("{}: {}", map.display(), e))?.flatten() {
+            let p = e.path();
+            let ext = p.extension().map(|x| x.to_string_lossy().to_lowercase()).unwrap_or_default();
+            if p.is_file() && GELUID_EXT.contains(&ext.as_str()) {
+                paden.push(p);
+            }
+        }
+    } else if let Some(serde_json::Value::Array(l)) = g.0.get("files") {
+        for v in l {
+            if let Some(x) = v.as_str() {
+                paden.push(computer::pad(x)?);
+            }
+        }
+    }
+    let mut namen: Vec<String> = vec![];
+    if paden.is_empty() {
+        let regels = crate::uia::menu_regels(h, &toets("window_menu"))?;
+        let mut open: Vec<String> = regels
+            .into_iter()
+            .map(|r| r.replace('&', "").trim().to_string())
+            .filter(|r| GELUID_EXT.iter().any(|e| r.to_lowercase().ends_with(&format!(".{}", e))))
+            .collect();
+        // Nummers die Windows zelf voor de vensters zet (1, 2, 3 ...) weghalen.
+        let met_nummer = open.iter().enumerate().all(|(i, r)| r.starts_with(&format!("{} ", i + 1)));
+        if met_nummer {
+            open = open.iter().enumerate().map(|(i, r)| r[format!("{} ", i + 1).len()..].to_string()).collect();
+        }
+        namen = open.into_iter().filter(|r| !r.eq_ignore_ascii_case(&doel)).collect();
+        if namen.is_empty() {
+            return Err("No other sound files are open in GoldWave. Give \"folder\" with the files.".into());
+        }
+        namen.sort_by_key(|n| reeks_sleutel(n));
+    } else {
+        paden.sort_by_key(|p| reeks_sleutel(&p.display().to_string()));
+    }
+    let aantal = paden.len().max(namen.len());
+    let lijst: Vec<String> = if paden.is_empty() { namen.clone() } else { paden.iter().map(|p| p.file_name().unwrap_or_default().to_string_lossy().to_string()).collect() };
+    crate::basis::schrijf(&format!("GoldWave reeks: {} bestanden in {}", aantal, doel));
+    let exe = goldwave_exe();
+    // Eén bestand voorop zetten en helemaal kopiëren.
+    let kopieer = |i: usize| -> Result<(), String> {
+        if let Some(p) = paden.get(i) {
+            let e = exe.clone()?;
+            computer::shell_start(&e.display().to_string(), &format!("-same \"{}\"", p.display()))?;
+            std::thread::sleep(Duration::from_millis(1200));
+            gw_rustig(h, 60);
+        } else {
+            gw_naar(h, toetsen, &namen[i])?;
+        }
+        voer_uit(h, &toets("select_all"))?;
+        std::thread::sleep(Duration::from_millis(300));
+        voer_uit(h, &toets("copy"))?;
+        gw_rustig(h, 120);
+        Ok(())
+    };
+    let sluit = |i: usize| {
+        if i < paden.len() {
+            let _ = voer_uit(h, &toets("close"));
+            gw_rustig(h, 10);
+        }
+    };
+    // 1. Het eerste bestand in een nieuw venster: daar komt de hele reeks.
+    kopieer(0)?;
+    voer_uit(h, &toets("paste_new"))?;
+    gw_rustig(h, 120);
+    let reeks = gw_naam(&computer::titel(h));
+    if reeks.is_empty() || reeks.eq_ignore_ascii_case(&lijst[0]) {
+        return Err("Could not find the new GoldWave window for the series. Nothing was mixed into the big file. Use read_window.".into());
+    }
+    sluit(0);
+    // 2. De rest precies achter elkaar (Paste At End).
+    for i in 1..aantal {
+        kopieer(i)?;
+        sluit(i);
+        gw_naar(h, toetsen, &reeks)?;
+        voer_uit(h, &toets("paste_end"))?;
+        gw_rustig(h, 120);
+    }
+    // 3. Het geheel kopiëren en mixen op de eindmarkering van het grote bestand.
+    gw_naar(h, toetsen, &reeks)?;
+    voer_uit(h, &toets("select_all"))?;
+    std::thread::sleep(Duration::from_millis(300));
+    voer_uit(h, &toets("copy"))?;
+    gw_rustig(h, 120);
+    gw_naar(h, toetsen, &doel)?;
+    let mut m = serde_json::Map::new();
+    m.insert("do".into(), "mix".into());
+    if let Some(v) = g.f("volume_db") {
+        m.insert("volume_db".into(), v.into());
+    }
+    let r = goldwave(&Gegevens(m))?;
+    Ok(format!(
+        "Mixed {} files into {} one after another, in this order: {}. {} The joined series is still open in GoldWave as \"{}\" (not saved; you may close it).",
+        aantal, doel, lijst.join(", "), r, reeks
+    ))
 }
 
 fn goldwave(g: &Gegevens) -> Uitkomst {
@@ -863,6 +1018,7 @@ fn goldwave(g: &Gegevens) -> Uitkomst {
             }
             Ok(r)
         }
+        "mix_sequence" => gw_reeks(g, h, &toetsen),
         "save_as" | "save_selection_as" => {
             let p = computer::pad(&g.s("path"))?;
             if g.s("path").trim().is_empty() {

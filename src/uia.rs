@@ -344,6 +344,36 @@ pub fn vul_in(g: &Gegevens) -> Uitkomst {
     Ok(format!("Typed into \"{}\".", n))
 }
 
+/// Alle regels van een menu in de menubalk lezen (bijvoorbeeld Window in GoldWave), daarna het menu weer dicht.
+pub fn menu_regels(h: HWND, boven: &str) -> Result<Vec<String>, String> {
+    menu_pad(h, &[boven.to_string()])?;
+    std::thread::sleep(Duration::from_millis(300));
+    let r = met_limiet(15, "Reading the menu", move |st| unsafe {
+        let bureau = st.auto.GetRootElement().map_err(|e| e.to_string())?;
+        let w = st.auto.ControlViewWalker().map_err(|e| e.to_string())?;
+        let cond = st.auto.CreateTrueCondition().map_err(|e| e.to_string())?;
+        let mut regels = vec![];
+        let mut kind = w.GetFirstChildElement(&bureau).ok();
+        while let Some(k) = kind {
+            if soort(&k) == UIA_MenuControlTypeId.0 || k.CurrentClassName().map(|c| c.to_string() == "#32768").unwrap_or(false) {
+                let alle = k.FindAll(TreeScope_Descendants, &cond).map_err(|e| e.to_string())?;
+                for i in 0..alle.Length().unwrap_or(0) {
+                    if let Ok(e) = alle.GetElement(i) {
+                        if soort(&e) == UIA_MenuItemControlTypeId.0 {
+                            regels.push(naam(&e));
+                        }
+                    }
+                }
+            }
+            kind = w.GetNextSiblingElement(&k).ok();
+        }
+        Ok(regels)
+    });
+    computer::druk_combinatie(&[0x1B]);
+    computer::druk_combinatie(&[0x1B]);
+    r
+}
+
 /// De waarde van een veld lezen op naam (bijvoorbeeld de eindmarkering in GoldWave).
 pub fn lees_veld(h: HWND, namen: &[&str]) -> Option<String> {
     for n in namen {

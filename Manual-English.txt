@@ -47,6 +47,10 @@ Just ask, for example:
   The program does this step by step (open, copy, crossfade or paste). Listen to it afterwards: mixing is precise work.
 - Mixing with Control M always happens at the finish marker (the cursor, or the end of the selection): the start of what you mix in
   lands exactly there, never at the start of the big file. If you want the start marker instead, say so.
+- Mixing a whole series in one go: "Mix all files from the folder Series into the broadcast." The files go by number (01, 02, 03 ...):
+  the program first puts them exactly one after another, with no gaps and no overlap, and mixes the whole at the finish marker
+  (the cursor) of the big file. If the files are already open in GoldWave, you can leave out the folder. The joined series stays
+  open in its own window afterwards (not saved), so you can listen to it or close it.
 - What is in the window I was just in?
 - Read the text on the screen aloud (also in pictures and programs that give nothing to the screen reader).
 - Put the file report.docx on my USB stick.

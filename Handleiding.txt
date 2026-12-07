@@ -47,6 +47,10 @@ Vraag het gewoon, bijvoorbeeld:
   Het programma doet dat stap voor stap (openen, kopiëren, overgang of plakken). Luister het daarna na: mixen is precies werk.
 - Mixen met Control M gebeurt altijd op de eindmarkering (de cursor, of het einde van de selectie): het begin van wat je erin mixt
   valt precies op die plek, nooit aan het begin van het grote bestand. Wil je toch de beginmarkering, zeg dat er dan bij.
+- Een hele reeks in één keer inmixen: "Mix alle bestanden uit de map Reeks in de uitzending." De bestanden gaan op nummer (01, 02, 03 ...):
+  het programma zet ze eerst precies achter elkaar, zonder gaten en zonder overlap, en mixt dat geheel op de eindmarkering
+  (de cursor) van het grote bestand. Heb je de bestanden al in GoldWave geopend, dan mag je de map weglaten. De aan elkaar
+  geplakte reeks blijft daarna open in een eigen venster (niet opgeslagen), zodat je hem kunt naluisteren of sluiten.
 - Wat staat er in het venster waar ik net was?
 - Lees de tekst op het scherm voor (ook in plaatjes en programma's die niets aan de schermlezer geven).
 - Zet het bestand verslag.docx op mijn USB-stick.
