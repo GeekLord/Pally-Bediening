@@ -1,6 +1,6 @@
 Changes in Pally Bediening
 
-Version 0.1.0 (December 2026), test version
+Version 0.0.0.1 (December 2026), test version
 - Completely rebuilt in Rust: faster and without extra components.
 - Talk with Pally on your computer, entirely with the keyboard; answers are read aloud.
 - Pally can operate your computer: programs, windows, keys, typing, clicking, menus, files and folders, external disks and cloud services (Dropbox, pCloud, OneDrive, Google Drive, iCloud, Box, MEGA).

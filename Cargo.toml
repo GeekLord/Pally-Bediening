@@ -1,6 +1,6 @@
 [package]
 name = "pally-bediening"
-version = "0.1.0"
+version = "0.0.1"
 edition = "2021"
 authors = ["Jaap Wortel"]
 description = "Pally Bediening: je computer besturen met Pally, ook vanuit WhatsApp"
@@ -68,4 +68,14 @@ features = [
   "Win32_System_RemoteDesktop",
   "Win32_System_StationsAndDesktops",
   "Win32_Security_Authorization",
+  "Win32_Security_WinTrust",
+  "Win32_Security_Cryptography_Catalog",
+  "Win32_Security_Cryptography_Sip",
+  "Win32_Media_Audio",
+  "Win32_Networking_WinSock",
+  "Foundation",
+  "Foundation_Collections",
+  "Media_Ocr",
+  "Graphics_Imaging",
+  "Storage_Streams",
 ]

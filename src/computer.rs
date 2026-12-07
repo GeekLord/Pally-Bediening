@@ -173,7 +173,7 @@ fn maak() -> Vec<Actie> {
         Actie { naam: "list_drives", uitleg: "List all drives: internal disks, external hard disks, USB sticks, network and cloud drives, with their names and free space.", risico: Lezen,
             beschrijf: |_| t("Kijken welke schijven er zijn", "See which drives there are"), doe: |_| Ok(schijven()) },
         Actie { naam: "create_folder", uitleg: "Create a folder. {\"path\": folder}", risico: Wijzigen,
-            beschrijf: |g| t("Een map maken: ", "Create a folder: ") + &g.s("path"), doe: |g| { let p = pad(&g.s("path"))?; std::fs::create_dir_all(&p).map_err(|e| e.to_string())?; Ok(format!("Created: {}", p.display())) } },
+            beschrijf: |g| t("Een map maken: ", "Create a folder: ") + &g.s("path"), doe: |g| { let p = pad(&g.s("path"))?; let nieuw = !p.exists(); std::fs::create_dir_all(&p).map_err(|e| e.to_string())?; if nieuw { crate::extra::onthoud(crate::extra::Stap::MapGemaakt(p.clone())); } Ok(format!("Created: {}", p.display())) } },
         Actie { naam: "copy", uitleg: "Copy a file or folder. {\"from\": path, \"to\": path or folder}", risico: Wijzigen,
             beschrijf: |g| t("Kopiëren: ", "Copy: ") + &g.s("from") + &t(" naar ", " to ") + &g.s("to"), doe: |g| kopieer(&g.s("from"), &g.s("to"), false) },
         Actie { naam: "move", uitleg: "Move or rename a file or folder. {\"from\": path, \"to\": path or folder}", risico: Wijzigen,
@@ -193,6 +193,7 @@ fn maak() -> Vec<Actie> {
     crate::documenten::voeg(&mut l);
     // Alles wat Desktop Commander kan
     crate::commander::voeg(&mut l);
+    crate::extra::voeg(&mut l);
     l
 }
 
@@ -605,8 +606,22 @@ fn via_dienst() -> bool {
     !crate::gesprek::INLOGSCHERM.load(std::sync::atomic::Ordering::SeqCst) && crate::dienst::verbonden() && crate::dienst::beveiligd_scherm()
 }
 
+/// [C09] Staat er een beheerdersvraag van Windows (UAC) open? Die mag Pally alleen beantwoorden als de gebruiker
+/// dat zelf heeft aangezet (instelling "beheerdersvragen"). Anders kan iets op afstand zichzelf beheerdersrechten geven.
+pub fn uac_open() -> bool {
+    crate::spraak::proces_draait("consent.exe")
+}
+
+fn mag_bij_uac() -> Result<(), String> {
+    if uac_open() && !crate::basis::aan("beheerdersvragen", false) {
+        return Err("A Windows administrator question (UAC) is open. For safety Pally may not answer it (setting on the computer). Tell the user to answer it themself, or to turn on \"Pally may answer administrator questions\" in Pally Bediening.".into());
+    }
+    Ok(())
+}
+
 fn druk_toetsen(g: &Gegevens) -> Uitkomst {
     let reeks = lees_toetsen(&g.s("keys"))?;
+    mag_bij_uac()?;
     if via_dienst() {
         let keer = g.i("repeat", 1).clamp(1, 50);
         for _ in 0..keer {
@@ -630,6 +645,7 @@ fn typ(g: &Gegevens) -> Uitkomst {
     if tekst.is_empty() {
         return Err("No text given.".into());
     }
+    mag_bij_uac()?;
     if via_dienst() {
         crate::dienst::stuur("typ", &tekst)?;
         return Ok(format!("Typed {} characters on the secure screen.", tekst.chars().count()));
@@ -1336,6 +1352,11 @@ fn schrijf_bestand(g: &Gegevens) -> Uitkomst {
         std::fs::create_dir_all(m).map_err(|e| e.to_string())?;
     }
     let tekst = g.s("text").replace("\r\n", "\n").replace('\n', "\r\n");
+    if p.exists() {
+        crate::extra::bewaar_voor_overschrijven(&p);
+    } else {
+        crate::extra::onthoud(crate::extra::Stap::Gemaakt(p.clone()));
+    }
     if g.b("append") {
         let nieuw = !p.exists();
         let mut f = std::fs::OpenOptions::new().create(true).append(true).open(&p).map_err(|e| e.to_string())?;
@@ -1393,7 +1414,22 @@ fn kopieer(van: &str, naar: &str, verplaats: bool) -> Uitkomst {
         std::fs::copy(&a, &b).map(|_| ())
     };
     r.map_err(|e| e.to_string())?;
+    crate::extra::onthoud(if verplaats { crate::extra::Stap::Verplaatst { van: a.clone(), naar: b.clone() } } else { crate::extra::Stap::Gemaakt(b.clone()) });
     Ok(format!("{} {}", if verplaats { "Moved to" } else { "Copied to" }, b.display()))
+}
+
+/// Naar de prullenbak (voor ongedaan maken), zonder de controles van verwijder.
+pub fn naar_prullenbak(p: &Path) -> Result<(), String> {
+    use windows::Win32::UI::Shell::{SHFileOperationW, FOF_ALLOWUNDO, FOF_NOCONFIRMATION, FOF_NOERRORUI, FOF_SILENT, FO_DELETE, SHFILEOPSTRUCTW};
+    let mut van: Vec<u16> = p.display().to_string().encode_utf16().collect();
+    van.push(0);
+    van.push(0);
+    let mut op = SHFILEOPSTRUCTW { wFunc: FO_DELETE, pFrom: PCWSTR(van.as_ptr()), fFlags: (FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_SILENT | FOF_NOERRORUI).0 as u16, ..Default::default() };
+    let r = unsafe { SHFileOperationW(&mut op) };
+    if r != 0 || p.exists() {
+        return Err(format!("Could not move {} to the Recycle Bin.", p.display()));
+    }
+    Ok(())
 }
 
 fn verwijder(p: &str) -> Uitkomst {
@@ -1436,6 +1472,7 @@ fn verwijder(p: &str) -> Uitkomst {
     if r != 0 || p.exists() {
         return Err(format!("Could not move {} to the Recycle Bin (code {}).", s, r));
     }
+    crate::extra::onthoud(crate::extra::Stap::Verwijderd(p.clone()));
     Ok(format!("Moved to the Recycle Bin: {}", s))
 }
 

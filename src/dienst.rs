@@ -316,7 +316,7 @@ unsafe extern "system" fn dienst_main(_: u32, _: *mut PWSTR) {
     }
     zet_status(SERVICE_RUNNING);
     gebruik_data_map();
-    basis::schrijf(&format!("Service gestart (versie {}).", env!("CARGO_PKG_VERSION")));
+    basis::schrijf(&format!("Service gestart (versie {}).", basis::VERSIE));
     let dienst = Arc::new(Dienst::nieuw());
     {
         let d = dienst.clone();
@@ -803,6 +803,10 @@ pub fn draai_hulpje() {
     std::thread::spawn(move || {
         while let Ok(b) = rx.recv() {
             volg_invoer();
+            if matches!(b.t.as_str(), "toetsen" | "typ") && crate::computer::uac_open() && !basis::aan("beheerdersvragen", false) {
+                basis::schrijf("Hulpje: toetsen voor een beheerdersvraag geweigerd (instelling staat uit).");
+                continue;
+            }
             match b.t.as_str() {
                 "toetsen" => {
                     let _ = crate::computer::druk(&b.tekst);

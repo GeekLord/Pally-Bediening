@@ -1,4 +1,4 @@
-//! Overgenomen uit Computer Afstandsbediening (app/src/venster.rs, 0.5.1) en uitgebreid voor Pally Bediening:
+﻿//! Overgenomen uit Computer Afstandsbediening (app/src/venster.rs, 0.5.1) en uitgebreid voor Pally Bediening:
 //! kleuren per thema, lettergrootte, vinkjes en submenu's in het menu, en een eigen afhandeling per venster.
 //!
 //! Een klein raamwerk voor gewone Windows-vensters: echte knoppen, invulvelden, lijsten, vinkjes,
@@ -596,13 +596,22 @@ impl Venster {
 
     /// Lijst met label. bij_dubbel = wat er gebeurt bij dubbelklikken.
     pub fn lijst(&self, label: &str, regels: i32, bij_dubbel: Option<Actie>, bij_keuze: Option<Actie>) -> HWND {
+        self.lijst_stijl(label, regels, bij_dubbel, bij_keuze, 0)
+    }
+
+    /// Lijst met eigen tekening (LBS_OWNERDRAWVARIABLE | LBS_HASSTRINGS): de schermlezer leest nog steeds de tekst.
+    pub fn lijst_getekend(&self, label: &str, regels: i32, bij_dubbel: Option<Actie>) -> HWND {
+        self.lijst_stijl(label, regels, bij_dubbel, None, (LBS_OWNERDRAWVARIABLE | LBS_HASSTRINGS) as u32)
+    }
+
+    fn lijst_stijl(&self, label: &str, regels: i32, bij_dubbel: Option<Actie>, bij_keuze: Option<Actie>, extra: u32) -> HWND {
         self.label(label);
         let h = self.px(24) * regels + self.px(6);
         let id = self.nieuw_id();
         let c = self.maak(
             w!("LISTBOX"),
             "",
-            WS_TABSTOP | WS_VSCROLL | WS_BORDER | WINDOW_STYLE((LBS_NOTIFY | LBS_NOINTEGRALHEIGHT) as u32),
+            WS_TABSTOP | WS_VSCROLL | WS_BORDER | WINDOW_STYLE((LBS_NOTIFY | LBS_NOINTEGRALHEIGHT) as u32 | extra),
             WS_EX_CLIENTEDGE,
             self.o.x.get(),
             self.o.y.get(),

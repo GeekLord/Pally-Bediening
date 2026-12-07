@@ -18,10 +18,12 @@ use std::time::{Duration, Instant};
 use windows::core::HSTRING;
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::UI::WindowsAndMessaging::*;
+use windows::Win32::UI::Controls::{DRAWITEMSTRUCT, MEASUREITEMSTRUCT, ODS_SELECTED};
 
 enum Taak {
     Vraag(String),
     Kijk,
+    Gepland(String),
 }
 
 static HOOFD: AtomicIsize = AtomicIsize::new(0);
@@ -42,7 +44,7 @@ fn h(v: &AtomicIsize) -> HWND {
 
 thread_local! {
     /// De volledige tekst van elk bericht in het gesprek (de lijst laat ze ook helemaal zien).
-    static BERICHTEN: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+    static BERICHTEN: RefCell<Vec<(Wie, String)>> = const { RefCell::new(Vec::new()) };
     static VENSTER: RefCell<Option<Venster>> = const { RefCell::new(None) };
 }
 
@@ -63,7 +65,7 @@ fn voeg_toe(wie: Wie, tekst: &str) {
     let lijst = h(&LIJST);
     BERICHTEN.with(|b| {
         let mut b = b.borrow_mut();
-        b.push(format!("{}:\n{}", wie_naam(wie), tekst));
+        b.push((wie, tekst.to_string()));
         if b.len() > 500 {
             b.remove(0);
             unsafe {
@@ -155,6 +157,7 @@ fn stoppen() {
 
 /// Toestemming vragen (vanaf de draad van Pally): blokkeert tot je kiest.
 fn vraag_toestemming(wat: String, gevaarlijk: bool) -> Keuze {
+    crate::extra::speel(crate::extra::Geluid::Vraag);
     let (tx, rx) = mpsc::channel::<Keuze>();
     venster::op_ui(move || toon_toestemming(&wat, gevaarlijk, tx));
     rx.recv().unwrap_or(Keuze::Nee)
@@ -212,8 +215,19 @@ fn werker(rx: mpsc::Receiver<Taak>) {
     while let Ok(taak) = rx.recv() {
         BEZIG.store(true, Ordering::SeqCst);
         match taak {
+            Taak::Gepland(o) => {
+                crate::extra::speel(crate::extra::Geluid::Begin);
+                toon(Wie::Computer, &format!("{}{}", t("Geplande opdracht: ", "Planned request: "), o));
+                let (r, _) = g.vraag(&o, Herkomst::OpAfstand);
+                crate::extra::speel(if r.is_err() { crate::extra::Geluid::Fout } else { crate::extra::Geluid::Klaar });
+                if let Err(e) = r {
+                    toon(Wie::Computer, &format!("{}{}", t("Dat lukte niet: ", "That did not work: "), e));
+                }
+            }
             Taak::Vraag(v) => {
+                crate::extra::speel(crate::extra::Geluid::Begin);
                 let (r, _) = g.vraag(&v, Herkomst::Hier);
+                crate::extra::speel(if r.is_err() { crate::extra::Geluid::Fout } else { crate::extra::Geluid::Klaar });
                 match r {
                     Err(e) => {
                         toon(Wie::Computer, &format!("{}{}", t("Dat lukte niet: ", "That did not work: "), e));
@@ -235,6 +249,7 @@ fn werker(rx: mpsc::Receiver<Taak>) {
                             let _ = pally::Pally.stuur(&gesprek::afstand_eerst_bevestigen(&gelezen.niet_bevestigd), &s, &|_| {});
                         }
                         for o in gelezen.bevestigd {
+                            crate::extra::speel(crate::extra::Geluid::Begin);
                             toon(Wie::WhatsApp, &o);
                             spraak::zeg_zonder_log(&format!("{}{}", t("Opdracht via WhatsApp: ", "Request from WhatsApp: "), o));
                             let (r, gedaan) = g.vraag(&o, Herkomst::OpAfstand);
@@ -265,8 +280,18 @@ fn klaar_tekst() -> String {
 /// Kijkt regelmatig (instelling afstandinterval) of er via WhatsApp iets gevraagd is.
 fn kijk_lus() {
     let mut volgende = Instant::now() + Duration::from_secs(15);
+    let mut minuut = Instant::now();
     loop {
         std::thread::sleep(Duration::from_secs(1));
+        // Geplande opdrachten: elke 20 seconden kijken.
+        if minuut.elapsed() >= Duration::from_secs(20) {
+            minuut = Instant::now();
+            for o in crate::extra::aan_de_beurt() {
+                if pally::gekoppeld() {
+                    stuur_taak(Taak::Gepland(o));
+                }
+            }
+        }
         if !gesprek::afstand_aan() || !pally::gekoppeld() || BEZIG.load(Ordering::SeqCst) || Instant::now() < volgende {
             continue;
         }
@@ -302,7 +327,7 @@ pub fn toon_tekst(titel: &str, tekst: &str) {
 }
 
 fn bewaar_gesprek() {
-    let tekst = BERICHTEN.with(|b| b.borrow().join("\r\n\r\n"));
+    let tekst = BERICHTEN.with(|b| b.borrow().iter().map(|(w, t)| format!("{}:\r\n{}", wie_naam(*w), t.replace("\r\n", "\n").replace('\n', "\r\n"))).collect::<Vec<_>>().join("\r\n\r\n"));
     if tekst.is_empty() {
         meld(&t("Het gesprek is nog leeg.", "The conversation is still empty."));
         return;
@@ -328,7 +353,7 @@ fn wis_gesprek() {
 
 fn open_bericht() {
     let Some(i) = venster::lijst_keuze(h(&LIJST)) else { return };
-    let tekst = BERICHTEN.with(|b| b.borrow().get(i).cloned());
+    let tekst = BERICHTEN.with(|b| b.borrow().get(i).map(|(w, t)| format!("{}:\n{}", wie_naam(*w), t)));
     if let Some(tekst) = tekst {
         toon_tekst(&t("Bericht", "Message"), &tekst);
     }
@@ -609,6 +634,12 @@ fn maak_menu(v: &Venster) {
             vec![
                 item(t("Gesprek &bewaren in Documenten\tCtrl+S", "&Save conversation in Documents\tCtrl+S"), bewaar_gesprek),
                 item(t("Gesprek &wissen", "&Clear conversation"), wis_gesprek),
+                item(t("Laatste wijziging aan bestanden &ongedaan maken", "&Undo the last change to files"), || {
+                    std::thread::spawn(|| match crate::extra::ongedaan_maken(1) {
+                        Ok(s) => meld(&format!("{}{}", t("Ongedaan gemaakt. ", "Undone. "), s)),
+                        Err(_) => meld(&t("Er is niets om ongedaan te maken.", "There is nothing to undo.")),
+                    });
+                }),
                 item(t("&Logboek bekijken", "View &log"), || {
                     let s = std::fs::read_to_string(basis::logboek_pad()).unwrap_or_default();
                     toon_tekst(&t("Logboek", "Log"), if s.is_empty() { "-" } else { &s });
@@ -628,6 +659,13 @@ fn maak_menu(v: &Venster) {
                 MenuItem::Scheiding,
                 item(t("&Versturen\tEnter", "&Send\tEnter"), versturen),
                 item(t("&Stoppen\tEscape", "S&top\tEscape"), stoppen),
+                item(t("&Geplande opdrachten bekijken", "View &planned requests"), || toon_tekst(&t("Geplande opdrachten", "Planned requests"), &crate::extra::lijst_gepland_tekst())),
+                item(t("Alle geplande opdrachten &weghalen", "&Remove all planned requests"), || {
+                    if venster::ja_nee(h(&HOOFD), &t("Alle geplande opdrachten weghalen?", "Remove all planned requests?"), basis::NAAM) {
+                        crate::extra::wis_gepland();
+                        meld(&t("Alle geplande opdrachten zijn weg.", "All planned requests are removed."));
+                    }
+                }),
                 MenuItem::Scheiding,
                 schakel(v, &t("Pally mag de computer &besturen", "Pally may &control the computer"), "besturen", true, None),
                 MenuItem::Sub(
@@ -706,7 +744,9 @@ fn maak_menu(v: &Venster) {
             &t("&Instellingen", "&Settings"),
             vec![
                 schakel(v, &t("Antwoorden &voorlezen", "&Read answers aloud"), "voorlezen", true, None),
+                schakel(v, &t("&Geluidjes", "S&ounds"), "geluidjes", true, None),
                 schakel(v, &t("&Starten met Windows, als beheerder", "&Start with Windows, as administrator"), "opstarten", false, Some(opstarten_na)),
+                schakel(v, &t("Pally mag &beheerdersvragen van Windows beantwoorden (niet aangeraden)", "Pally may answer Windows &administrator questions (not recommended)"), "beheerdersvragen", false, None),
                 MenuItem::Sub(
                     t("&Inlogscherm", "Sign-in &screen"),
                     vec![
@@ -758,7 +798,13 @@ fn maak_menu(v: &Venster) {
                     let s = if basis::engels() { include_str!("../Privacy-English.txt") } else { include_str!("../Privacyverklaring.txt") };
                     toon_tekst(&t("Privacyverklaring", "Privacy statement"), s.trim_start_matches('\u{feff}'));
                 }),
-                item(t("&Mail naar de maker", "&Email the maker"), mail_maker),
+                item(t("Iemand laten &meekijken", "Let someone &help me"), || {
+                    if let Err(e) = crate::extra::hulp_vragen() {
+                        meld(&format!("{}{}", t("Dat lukte niet: ", "That did not work: "), e));
+                    }
+                }),
+                item(t("Mail naar de ma&ker", "&Email the maker"), mail_maker),
+                item(t("Zoeken naar een &update", "Check for &updates"), || zoek_update(false)),
                 item(t("&Over Pally Bediening", "&About Pally Bediening"), over),
             ],
         ),
@@ -803,6 +849,168 @@ fn bij_sluiten(hw: HWND) {
     }
 }
 
+// ---------------------------------------------------------------- [H04] ballonnetjes (alleen het uiterlijk)
+
+fn ballon_breedte() -> i32 {
+    let mut r = windows::Win32::Foundation::RECT::default();
+    unsafe {
+        let _ = GetClientRect(h(&LIJST), &mut r);
+    }
+    ((r.right - r.left) as f32 * 0.78) as i32 - 24
+}
+
+fn bericht(i: usize) -> Option<(Wie, String)> {
+    BERICHTEN.with(|b| b.borrow().get(i).cloned())
+}
+
+fn tekst_rechthoek(dc: windows::Win32::Graphics::Gdi::HDC, tekst: &str, breedte: i32) -> i32 {
+    use windows::Win32::Graphics::Gdi::*;
+    let mut w: Vec<u16> = tekst.encode_utf16().collect();
+    let mut r = windows::Win32::Foundation::RECT { left: 0, top: 0, right: breedte.max(40), bottom: 0 };
+    unsafe { DrawTextW(dc, &mut w, &mut r, DT_CALCRECT | DT_WORDBREAK | DT_NOPREFIX | DT_EDITCONTROL) };
+    r.bottom - r.top
+}
+
+fn meet_ballon(i: usize) -> u32 {
+    use windows::Win32::Graphics::Gdi::*;
+    let Some((wie, tekst)) = bericht(i) else { return 30 };
+    let l = venster::letters();
+    unsafe {
+        let dc = GetDC(h(&LIJST));
+        let oud = SelectObject(dc, if wie == Wie::Pally || wie == Wie::Jij { l.gewoon } else { l.klein });
+        let hoogte = tekst_rechthoek(dc, &format!("{}\n{}", wie_naam(wie), tekst), ballon_breedte());
+        SelectObject(dc, oud);
+        ReleaseDC(h(&LIJST), dc);
+        // Een regel in een lijst mag niet hoger zijn dan 255 punten; Enter opent het hele bericht.
+        (hoogte + 26).clamp(30, 255) as u32
+    }
+}
+
+fn teken_ballon(d: &DRAWITEMSTRUCT) {
+    use windows::Win32::Graphics::Gdi::*;
+    if d.itemID == u32::MAX {
+        return;
+    }
+    let Some((wie, tekst)) = bericht(d.itemID as usize) else { return };
+    let dc = d.hDC;
+    let r = d.rcItem;
+    let gekozen = (d.itemState.0 & ODS_SELECTED.0) != 0;
+    let hc = venster::hoog_contrast();
+    let (achter, tekstkleur, vak) = thema_kleuren().filter(|_| !hc).unwrap_or_else(|| unsafe {
+        (GetSysColor(COLOR_WINDOW), GetSysColor(COLOR_WINDOWTEXT), GetSysColor(COLOR_WINDOW))
+    });
+    let accent = kop_kleur().filter(|_| !hc).map(|k| k.0).unwrap_or_else(|| unsafe { GetSysColor(COLOR_HIGHLIGHT) });
+    let l = venster::letters();
+    unsafe {
+        FillRect(dc, &r, venster::pensel(achter));
+        let breedte = ballon_breedte();
+        let letter = if wie == Wie::Pally || wie == Wie::Jij { l.gewoon } else { l.klein };
+        let oud = SelectObject(dc, letter);
+        let inhoud = format!("{}\n{}", wie_naam(wie), tekst);
+        let hoogte = tekst_rechthoek(dc, &inhoud, breedte).min(r.bottom - r.top - 16);
+        let b = breedte + 24;
+        let (links, kleur, tk) = match wie {
+            Wie::Jij => (r.right - b - 10, if hc { vak } else { accent }, if hc { tekstkleur } else { 0x00FFFFFF }),
+            Wie::Pally => (r.left + 10, vak, tekstkleur),
+            _ => (r.left + (r.right - r.left - b) / 2, achter, tekstkleur),
+        };
+        let ballon = windows::Win32::Foundation::RECT { left: links, top: r.top + 4, right: links + b, bottom: r.top + 4 + hoogte + 14 };
+        let pen = CreatePen(PS_SOLID, if gekozen { 4 } else { 1 }, windows::Win32::Foundation::COLORREF(if gekozen { if wie == Wie::Jij { tekstkleur } else { accent } } else { 0x00C8C8C8 }));
+        let oude_pen = SelectObject(dc, pen);
+        let oude_kwast = SelectObject(dc, venster::pensel(kleur));
+        let _ = RoundRect(dc, ballon.left, ballon.top, ballon.right, ballon.bottom, 18, 18);
+        SelectObject(dc, oude_kwast);
+        SelectObject(dc, oude_pen);
+        let _ = DeleteObject(pen);
+        SetBkMode(dc, TRANSPARENT);
+        SetTextColor(dc, windows::Win32::Foundation::COLORREF(tk));
+        let mut tr = windows::Win32::Foundation::RECT { left: ballon.left + 12, top: ballon.top + 7, right: ballon.right - 12, bottom: ballon.bottom - 7 };
+        let mut w: Vec<u16> = inhoud.encode_utf16().collect();
+        DrawTextW(dc, &mut w, &mut tr, DT_WORDBREAK | DT_NOPREFIX | DT_EDITCONTROL | DT_END_ELLIPSIS);
+        SelectObject(dc, oud);
+    }
+}
+
+/// Rechtsklik (of de toets voor het snelmenu, of Shift+F10) op het gesprek.
+fn snelmenu(hwnd: HWND, lp: LPARAM) {
+    unsafe {
+        let m = CreatePopupMenu().unwrap_or_default();
+        let _ = AppendMenuW(m, MF_STRING, 1, &HSTRING::from(t("Bericht &openen\tEnter", "&Open message\tEnter")));
+        let _ = AppendMenuW(m, MF_STRING, 2, &HSTRING::from(t("Bericht &kopiëren", "&Copy message")));
+        let _ = AppendMenuW(m, MF_STRING, 3, &HSTRING::from(t("Gesprek &bewaren in Documenten", "&Save conversation in Documents")));
+        let _ = AppendMenuW(m, MF_STRING, 4, &HSTRING::from(t("Gesprek &wissen", "C&lear conversation")));
+        let (mut x, mut y) = ((lp.0 & 0xFFFF) as i16 as i32, ((lp.0 >> 16) & 0xFFFF) as i16 as i32);
+        if lp.0 == -1 {
+            // Met het toetsenbord: bij het gekozen bericht.
+            let mut r = windows::Win32::Foundation::RECT::default();
+            let _ = GetWindowRect(h(&LIJST), &mut r);
+            x = r.left + 40;
+            y = r.top + 40;
+        }
+        let keuze = TrackPopupMenu(m, TPM_RETURNCMD | TPM_RIGHTBUTTON, x, y, 0, hwnd, None).0;
+        let _ = DestroyMenu(m);
+        match keuze {
+            1 => open_bericht(),
+            2 => {
+                if let Some(i) = venster::lijst_keuze(h(&LIJST)) {
+                    if let Some((w, tekst)) = bericht(i) {
+                        if crate::computer::zet_klembord(&format!("{}: {}", wie_naam(w), tekst)).is_ok() {
+                            spraak::zeg_zonder_log(&t("Gekopieerd.", "Copied."));
+                        }
+                    }
+                }
+            }
+            3 => bewaar_gesprek(),
+            4 => wis_gesprek(),
+            _ => {}
+        }
+    }
+}
+
+// ---------------------------------------------------------------- [U01] bijwerken
+
+fn zoek_update(stil: bool) {
+    if !crate::bijwerken::ingesteld() {
+        if !stil {
+            meld(&t("Bijwerken via internet is nog niet ingesteld in deze versie.", "Updating over the internet is not set up yet in this version."));
+        }
+        return;
+    }
+    if !stil {
+        meld(&t("Ik kijk of er een nieuwe versie is.", "Checking for a new version."));
+    }
+    std::thread::spawn(move || match crate::bijwerken::zoek() {
+        Ok(Some(u)) => venster::op_ui(move || {
+            let vraag = format!(
+                "{} {} {}\n\n{}\n\n{}",
+                t("Er is een nieuwe versie van Pally Bediening:", "There is a new version of Pally Bediening:"),
+                u.versie,
+                t("(jij hebt", "(you have") .to_string() + " " + basis::VERSIE + ")",
+                basis::kort_regels(&u.wijzigingen, 1500),
+                t("Nu bijwerken? Het programma start daarna opnieuw.", "Update now? The program restarts afterwards.")
+            );
+            if venster::ja_nee(h(&HOOFD), &vraag, basis::NAAM) {
+                match crate::bijwerken::installeer(&u) {
+                    Ok(_) => unsafe {
+                        let _ = DestroyWindow(h(&HOOFD));
+                    },
+                    Err(e) => venster::fout(h(&HOOFD), &e, basis::NAAM),
+                }
+            }
+        }),
+        Ok(None) => {
+            if !stil {
+                meld(&t("Je hebt de nieuwste versie.", "You have the latest version."));
+            }
+        }
+        Err(e) => {
+            if !stil {
+                meld(&e);
+            }
+        }
+    });
+}
+
 // ---------------------------------------------------------------- het venster maken
 
 const TIMER_VORIG: usize = 7;
@@ -827,7 +1035,7 @@ pub fn start(achtergrond: bool) {
     let status = v.label(&klaar_tekst());
     STATUS.store(status.0 as isize, Ordering::SeqCst);
     maak_live_regio(status);
-    let lijst = v.lijst(&t("&Gesprek (Enter leest een bericht helemaal)", "&Conversation (Enter reads a whole message)"), 14, Some(Rc::new(open_bericht)), None);
+    let lijst = v.lijst_getekend(&t("&Gesprek (Enter leest een bericht helemaal)", "&Conversation (Enter reads a whole message)"), 14, Some(Rc::new(open_bericht)));
     LIJST.store(lijst.0 as isize, Ordering::SeqCst);
     v.thema(thema_kleuren());
     maak_menu(&v);
@@ -843,6 +1051,39 @@ pub fn start(achtergrond: bool) {
                     crate::computer::VORIG.store(f.0 as isize, Ordering::SeqCst);
                 }
                 Some(LRESULT(0))
+            }
+            WM_MEASUREITEM => {
+                let m = unsafe { &mut *(_lp.0 as *mut MEASUREITEMSTRUCT) };
+                m.itemHeight = meet_ballon(m.itemID as usize);
+                Some(LRESULT(1))
+            }
+            WM_DRAWITEM => {
+                let d = unsafe { &*(_lp.0 as *const DRAWITEMSTRUCT) };
+                if d.hwndItem == h(&LIJST) {
+                    teken_ballon(d);
+                    return Some(LRESULT(1));
+                }
+                None
+            }
+            WM_CONTEXTMENU if HWND(wp.0 as _) == h(&LIJST) => {
+                snelmenu(hwnd, _lp);
+                Some(LRESULT(0))
+            }
+            WM_SIZE => {
+                // Na een andere breedte de hoogte van de ballonnetjes opnieuw meten.
+                let l = h(&LIJST);
+                if !l.0.is_null() {
+                    let n = BERICHTEN.with(|b| b.borrow().len());
+                    for i in 0..n {
+                        unsafe {
+                            SendMessageW(l, LB_SETITEMHEIGHT, WPARAM(i), LPARAM(meet_ballon(i) as isize));
+                        }
+                    }
+                    unsafe {
+                        let _ = windows::Win32::Graphics::Gdi::InvalidateRect(l, None, true);
+                    }
+                }
+                None
             }
             WM_HOTKEY if wp.0 as i32 == SNELTOETS => {
                 haal_terug();
@@ -895,6 +1136,12 @@ pub fn start(achtergrond: bool) {
         if !pally::gekoppeld() {
             spraak::zeg_zonder_log(&klaar_tekst());
         }
+    }
+    // Eén keer per dag stil kijken of er een update is.
+    let vandaag = chrono::Local::now().format("%Y-%m-%d").to_string();
+    if basis::aan("updates", true) && basis::lees("updategezocht", "") != vandaag {
+        basis::zet("updategezocht", &vandaag);
+        zoek_update(true);
     }
     venster::lus(|msg, _wortel| {
         if msg.message != WM_KEYDOWN {

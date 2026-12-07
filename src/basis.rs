@@ -1,4 +1,4 @@
-//! De basis van Pally Bediening.
+﻿//! De basis van Pally Bediening.
 //! [B01] Taal: Nederlands (eerste taal) en Engels: t("nl", "en").
 //! [B02] Mappen: %APPDATA%\Pally Bediening voor instellingen, logboek en de sleutel van Pally.
 //! [B03] Instellingen: instellingen.txt, regel voor regel sleutel=waarde, veilig geschreven (.nieuw, .vorige).
@@ -12,7 +12,8 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 
-pub const VERSIE: &str = env!("CARGO_PKG_VERSION");
+/// Jaaps versienummer (vier delen). Cargo.toml heeft 0.0.1 (Cargo wil drie delen).
+pub const VERSIE: &str = "0.0.0.1";
 pub const NAAM: &str = "Pally Bediening";
 pub const MAKER_MAIL: &str = "jaap.wortel@gmail.com";
 
@@ -227,6 +228,11 @@ pub fn versleutel(data: &[u8]) -> Option<Vec<u8>> {
 #[cfg(not(windows))]
 pub fn ontsleutel(data: &[u8]) -> Option<Vec<u8>> {
     Some(data.to_vec())
+}
+
+/// Lange tekst inkorten, maar de regels houden.
+pub fn kort_regels(s: &str, max: usize) -> String {
+    if s.chars().count() <= max { s.to_string() } else { s.chars().take(max).collect::<String>() + "\n..." }
 }
 
 /// Tekst inkorten (op tekens, niet op bytes), met ... erachter.

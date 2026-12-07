@@ -18,10 +18,12 @@
 
 mod basis;
 mod beheer;
+mod bijwerken;
 mod commander;
 mod computer;
 mod dienst;
 mod documenten;
+mod extra;
 mod gesprek;
 mod hoofd;
 mod pally;

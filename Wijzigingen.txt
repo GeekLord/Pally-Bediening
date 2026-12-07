@@ -1,6 +1,6 @@
 Wijzigingen in Pally Bediening
 
-Versie 0.1.0 (december 2026), testversie
+Versie 0.0.0.1 (december 2026), testversie
 - Helemaal nieuw gemaakt in Rust: sneller en zonder extra onderdelen.
 - Met Pally praten op je computer, helemaal met het toetsenbord; antwoorden worden voorgelezen.
 - Pally kan je computer bedienen: programma's, vensters, toetsen, typen, klikken, menu's, bestanden en mappen, externe schijven en clouddiensten (Dropbox, pCloud, OneDrive, Google Drive, iCloud, Box, MEGA).

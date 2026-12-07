@@ -1,4 +1,4 @@
-//! Documenten, Office en GoldWave (Jaaps wens, 7 dec 2026).
+﻿//! Documenten, Office en GoldWave (Jaaps wens, 7 dec 2026).
 //! [W01] create_document: zelf een bestand maken, zonder dat er een programma voor nodig is:
 //!       tekst (.txt, .md, .csv, .html), Word (.docx), Excel (.xlsx), PDF (.pdf) en RTF (.rtf).
 //!       Waar je maar wilt: Documenten, Bureaublad, een externe schijf, Dropbox, pCloud, OneDrive, ...
@@ -131,6 +131,11 @@ fn maak_document(g: &Gegevens) -> Uitkomst {
             s.into_bytes()
         }
     };
+    if p.exists() {
+        crate::extra::bewaar_voor_overschrijven(&p);
+    } else {
+        crate::extra::onthoud(crate::extra::Stap::Gemaakt(p.clone()));
+    }
     std::fs::write(&p, inhoud).map_err(|e| format!("Could not write {}: {}", p.display(), e))?;
     let mut r = format!("Created {} ({}).", p.display(), computer::grootte(std::fs::metadata(&p).map(|m| m.len()).unwrap_or(0)));
     if g.b("open") {
