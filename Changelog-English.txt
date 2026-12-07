@@ -1,0 +1,13 @@
+Changes in Pally Bediening
+
+Version 0.1.0 (December 2026), test version
+- Completely rebuilt in Rust: faster and without extra components.
+- Talk with Pally on your computer, entirely with the keyboard; answers are read aloud.
+- Pally can operate your computer: programs, windows, keys, typing, clicking, menus, files and folders, external disks and cloud services (Dropbox, pCloud, OneDrive, Google Drive, iCloud, Box, MEGA).
+- Word, Excel, PDF, text and RTF: create, read, write and save.
+- GoldWave: new, record, stop, open, select to the thousandth of a second, copy, paste into a new file, save under a name, and all effects through the menu.
+- Everything from Desktop Commander: processes, editing files, searching in files.
+- Through WhatsApp: Pally first repeats what it understood; only after your yes does your computer do it.
+- Start with Windows as administrator.
+- Work on the sign-in screen and after a restart (a Windows service); without a Windows password the program just presses Enter.
+- Colours (light, dark, yellow on black, like Windows), letter size, Dutch and English.

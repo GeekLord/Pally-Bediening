@@ -126,6 +126,18 @@ pub fn agent() -> &'static ureq::Agent {
     })
 }
 
+/// [P06] Een foutcode van Pally in gewone woorden (de code zelf staat in het logboek).
+fn fout_tekst(code: u16) -> String {
+    match code {
+        401 | 403 => t("Pally geeft dit programma geen toegang. Kies in het menu Pally: Koppelen met Pally.", "Pally does not give this program access. In the Pally menu, choose Link with Pally."),
+        404 | 410 => t("Pally kon dit niet vinden. Misschien is Pally net veranderd. Probeer het later nog eens.", "Pally could not find this. Maybe Pally has just changed. Please try again later."),
+        408 | 504 => t("Pally deed er te lang over. Probeer het nog een keer.", "Pally took too long. Please try again."),
+        429 => t("Pally krijgt nu te veel vragen. Wacht een paar minuten en probeer het dan nog eens.", "Pally is getting too many questions right now. Wait a few minutes and try again."),
+        500..=599 => t("Pally heeft even een storing. Probeer het over een paar minuten nog eens.", "Pally has a problem right now. Please try again in a few minutes."),
+        _ => format!("{} ({})", t("Pally begreep de vraag van dit programma niet. Probeer het nog een keer; lukt het dan nog niet, mail dan de maker", "Pally did not understand this program's request. Please try again; if it still fails, email the maker"), code),
+    }
+}
+
 fn geen_internet(e: impl std::fmt::Display) -> String {
     basis::fout("internet", &e);
     t("Pally is niet bereikbaar. Werkt je internet?", "Pally can't be reached. Is your internet working?")
@@ -136,7 +148,8 @@ fn post(adres: &str, inhoud: &str, soort: &str) -> Result<String, String> {
     let code = r.status().as_u16();
     let tekst = r.body_mut().read_to_string().unwrap_or_default();
     if code >= 300 {
-        return Err(format!("{} ({}). {}", t("Pally gaf een fout", "Pally gave an error"), code, basis::kort(&tekst, 200)));
+        basis::fout("Pally", format!("{} {}", code, basis::kort(&tekst, 200)));
+        return Err(fout_tekst(code));
     }
     Ok(tekst)
 }
@@ -407,7 +420,7 @@ fn post_mcp(k: &Koppeling, inhoud: &str) -> Result<Vec<String>, McpFout> {
     let soort = r.headers().get("content-type").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
     let tekst = r.body_mut().with_config().limit(50 * 1024 * 1024).read_to_string().unwrap_or_default();
     if code >= 300 {
-        return Err(McpFout::Anders(format!("{} ({}).", t("Pally gaf een fout", "Pally gave an error"), code)));
+        return Err(McpFout::Anders(fout_tekst(code)));
     }
     if soort.starts_with("text/event-stream") {
         Ok(uit_stroom(&tekst))
@@ -436,7 +449,7 @@ fn verzoek(k: &mut Koppeling, methode: &str, params: Option<Value>, melding: boo
             begin(k)?;
             return verzoek(k, methode, params, melding, false);
         }
-        Err(McpFout::SessieWeg) => return Err(McpFout::Anders(t("Pally gaf een fout (sessie verlopen).", "Pally gave an error (session expired)."))),
+        Err(McpFout::SessieWeg) => return Err(McpFout::Anders(t("De verbinding met Pally viel weg. Probeer het nog een keer.", "The connection with Pally was lost. Please try again."))),
         Err(e) => return Err(e),
     };
     if melding {
@@ -448,7 +461,10 @@ fn verzoek(k: &mut Koppeling, methode: &str, params: Option<Value>, melding: boo
             continue;
         }
         if !d["error"].is_null() {
-            return Err(McpFout::Anders(format!("{}{}", t("Pally gaf een fout: ", "Pally gave an error: "), d["error"]["message"].as_str().unwrap_or(""))));
+            return Err(McpFout::Anders({
+                basis::fout("Pally", d["error"]["message"].as_str().unwrap_or(""));
+                t("Pally kon de vraag niet verwerken. Probeer het nog een keer.", "Pally could not handle the request. Please try again.")
+            }));
         }
         return Ok(d["result"].clone());
     }
@@ -486,7 +502,7 @@ fn tool(k: &mut Koppeling, naam: &str, args: Value) -> Result<Antwoord, McpFout>
         }
     }
     if r["isError"].as_bool() == Some(true) {
-        return Err(McpFout::Anders(format!("{}{}", t("Pally gaf een fout: ", "Pally gave an error: "), zonder_briefje(&tekst))));
+        return Err(McpFout::Anders(format!("{}{}", t("Pally zegt: ", "Pally says: "), zonder_briefje(&tekst))));
     }
     Ok(lees_antwoord(r.get("structuredContent"), &tekst))
 }
@@ -584,7 +600,7 @@ impl Bron for Pally {
                 ontkoppel();
                 Err(t("Pally geeft dit programma geen toegang meer. Kies in het menu Pally: Koppelen.", "Pally no longer gives this program access. In the Pally menu, choose Link."))
             }
-            Err(McpFout::SessieWeg) => Err(t("Pally gaf een fout (sessie verlopen).", "Pally gave an error (session expired).")),
+            Err(McpFout::SessieWeg) => Err(t("De verbinding met Pally viel weg. Probeer het nog een keer.", "The connection with Pally was lost. Please try again.")),
             Err(McpFout::Anders(s)) => Err(s),
         }
     }

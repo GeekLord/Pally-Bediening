@@ -1,4 +1,4 @@
-//! [C04] Het scherm lezen en bedienen met UI Automation, zoals een schermlezer dat doet:
+﻿//! [C04] Het scherm lezen en bedienen met UI Automation, zoals een schermlezer dat doet:
 //! alle onderdelen van een venster, genummerd; klikken, invullen en menu's kiezen op naam of nummer.
 //! UI Automation draait op een eigen draad. Reageert een programma niet, dan wacht Pally Bediening niet eeuwig:
 //! na de tijdslimiet komt er een nieuwe draad (de oude mag blijven hangen).
@@ -285,8 +285,8 @@ unsafe fn activeer(e: &IUIAutomationElement, h: HWND) -> Result<String, String> 
     // Geen patroon: dan echt klikken met de muis, midden op het onderdeel.
     computer::zet_voor(h);
     let mut pt = POINT::default();
-    let mut ok = windows::Win32::Foundation::BOOL(0);
-    if e.GetClickablePoint(&mut pt, &mut ok).is_err() || !ok.as_bool() {
+    let ok = e.GetClickablePoint(&mut pt).map(|b| b.as_bool()).unwrap_or(false);
+    if !ok {
         let r = e.CurrentBoundingRectangle().map_err(|e| e.to_string())?;
         if r.right <= r.left {
             return Err(format!("\"{}\" cannot be clicked (not visible).", naam(e)));

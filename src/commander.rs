@@ -1,4 +1,4 @@
-//! Alles wat Desktop Commander kan (Jaaps wens, 7 dec 2026).
+﻿//! Alles wat Desktop Commander kan (Jaaps wens, 7 dec 2026).
 //! Desktop Commander (github.com/wonderwhy-er/DesktopCommanderMCP) is een MCP-server waarmee een AI de computer
 //! bedient. Pally Bediening kan hetzelfde, maar dan via Pally (en WhatsApp), en toegankelijk:
 //! [D01] Processen: start_process (ook "levende" sessies zoals PowerShell of Python), read_process_output,
@@ -694,7 +694,8 @@ fn zoektocht(id: &str) -> Result<Arc<Zoektocht>, String> {
 
 fn start_zoeken(g: &Gegevens) -> Uitkomst {
     static NR: AtomicU64 = AtomicU64::new(0);
-    let map = computer::pad(if g.heeft("folder") { &g.s("folder") } else { "~" }.to_string().as_str())?;
+    let map_naam = if g.heeft("folder") { g.s("folder") } else { "~".to_string() };
+    let map = computer::pad(&map_naam)?;
     if !map.is_dir() {
         return Err(format!("Folder not found: {}", map.display()));
     }

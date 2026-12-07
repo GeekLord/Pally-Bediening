@@ -365,11 +365,11 @@ pub fn zet_voor(h: HWND) {
         }
         let draad_nu = GetWindowThreadProcessId(nu, None);
         let ik = GetCurrentThreadId();
-        let vast = draad_nu != ik && AttachThreadInput(ik, draad_nu, true).as_bool();
+        let vast = draad_nu != ik && windows::Win32::System::Threading::AttachThreadInput(ik, draad_nu, true).as_bool();
         let _ = BringWindowToTop(h);
         let _ = SetForegroundWindow(h);
         if vast {
-            let _ = AttachThreadInput(ik, draad_nu, false);
+            let _ = windows::Win32::System::Threading::AttachThreadInput(ik, draad_nu, false);
         }
         for _ in 0..10 {
             if GetForegroundWindow() == h {
@@ -694,7 +694,7 @@ pub fn apps() -> Vec<App> {
 
 unsafe fn apps_nu() -> Vec<App> {
     use windows::Win32::System::Com::{CoInitializeEx, CoTaskMemFree, CoUninitialize, IBindCtx, COINIT_APARTMENTTHREADED};
-    use windows::Win32::UI::Shell::{BHID_EnumItems, IEnumShellItems, IShellItem, SHCreateItemFromParsingName, SIGDN_NORMALDISPLAY, SIGDN_PARSINGNAME};
+    use windows::Win32::UI::Shell::{BHID_EnumItems, IEnumShellItems, IShellItem, SHCreateItemFromParsingName, SIGDN_NORMALDISPLAY, SIGDN_DESKTOPABSOLUTEPARSING};
     let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
     let mut uit = vec![];
     if let Ok(map) = SHCreateItemFromParsingName::<_, Option<&IBindCtx>, IShellItem>(&HSTRING::from("shell:AppsFolder"), None) {
@@ -711,7 +711,7 @@ unsafe fn apps_nu() -> Vec<App> {
                     CoTaskMemFree(Some(p.0 as _));
                     s
                 });
-                let id = it.GetDisplayName(SIGDN_PARSINGNAME).ok().map(|p| {
+                let id = it.GetDisplayName(SIGDN_DESKTOPABSOLUTEPARSING).ok().map(|p| {
                     let s = p.to_string().unwrap_or_default();
                     CoTaskMemFree(Some(p.0 as _));
                     s
@@ -1006,6 +1006,20 @@ fn volume_naam(stam: &str) -> String {
     String::from_utf16_lossy(&naam[..n])
 }
 
+/// De eerste schijf van een soort die klaar is (2 = USB-stick of kaart, 3 = vaste of externe schijf, niet die van Windows).
+fn schijf_van_soort(soort: u32) -> Option<PathBuf> {
+    use windows::Win32::Storage::FileSystem::{GetDiskFreeSpaceExW, GetDriveTypeW};
+    let systeem = std::env::var("SystemDrive").unwrap_or_else(|_| "C:".into()).to_uppercase();
+    stations().into_iter().find(|st| {
+        let h = HSTRING::from(st.as_str());
+        let mut vrij = 0u64;
+        (unsafe { GetDriveTypeW(&h) }) == soort
+            && !st.to_uppercase().starts_with(&systeem)
+            && unsafe { GetDiskFreeSpaceExW(&h, Some(&mut vrij), None, None) }.is_ok()
+            && !cloudmappen().iter().any(|(_, p)| p.display().to_string().to_uppercase().starts_with(&st.to_uppercase()))
+    }).map(PathBuf::from)
+}
+
 pub fn stations() -> Vec<String> {
     use windows::Win32::Storage::FileSystem::GetLogicalDriveStringsW;
     let mut b = [0u16; 512];
@@ -1090,7 +1104,13 @@ pub fn bekende_map(naam: &str) -> Option<PathBuf> {
         "music" | "muziek" => w(&FOLDERID_Music),
         "pictures" | "afbeeldingen" | "foto's" | "fotos" => w(&FOLDERID_Pictures),
         "videos" | "video's" => w(&FOLDERID_Videos),
+        "usb" | "usb-stick" | "usbstick" | "usb stick" | "stick" | "geheugenstick" | "memory stick" | "flash drive" => schijf_van_soort(2),
+        "externe schijf" | "externe harde schijf" | "external disk" | "external drive" | "external hard disk" => schijf_van_soort(2).or_else(|| schijf_van_soort(3)),
         _ => {
+            // De naam van een schijf (bijvoorbeeld KINGSTON of Mijn stick)
+            if let Some(st) = stations().into_iter().find(|st| !volume_naam(st).is_empty() && volume_naam(st).to_lowercase() == n) {
+                return Some(PathBuf::from(st));
+            }
             let z = n.replace(' ', "");
             cloudmappen().into_iter().find(|(c, _)| c.to_lowercase().replace(' ', "") == z || (z == "icloud" || z == "iclouddrive") && *c == "iCloud").map(|(_, p)| p)
         }
@@ -1149,6 +1169,7 @@ pub fn bekende_mappen() -> String {
     for (n, p) in c {
         s.push_str(&format!("{} (cloud): {}\n", n, p.display()));
     }
+    s.push_str("Paths can also start with USB-stick\\ (the first USB stick), external disk\\ or the name of a drive.\n");
     s.push_str("Drives:\n");
     s.push_str(&schijven());
     s.push_str("You may also start a path with these names, like \"Dropbox\\Letters\\letter.docx\" or \"Documents\\note.txt\".\n");

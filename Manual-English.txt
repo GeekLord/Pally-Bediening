@@ -1,0 +1,102 @@
+Pally Bediening manual
+
+With Pally Bediening you talk with Pally on your computer. Pally can also operate your computer for you: open programs, read windows, type, click, make files in Word, Excel or as PDF, save them in Documents, on an external disk or in the cloud (Dropbox, pCloud, OneDrive, Google Drive), and work in GoldWave. You can also ask Pally through WhatsApp to do something on your computer.
+The program works entirely with the keyboard, and with JAWS, NVDA and Narrator.
+
+Please note: Pally is made by Pally Technologies, not by the maker of Pally Bediening. The maker of Pally Bediening is not responsible for Pally's answers or for what Pally does for you. Check important things yourself.
+
+
+1. Getting started
+
+1. Start Pally Bediening. You are in the box "Your question to Pally".
+2. The first time, link the program with your own Pally account: press Alt+P (Pally menu) and choose "Link with Pally". Firefox opens. Sign in to Pally there and give permission. Then you hear that it worked. You only do this once.
+3. Type your question and press Enter. Pally's answer is read aloud and goes into the list "Conversation".
+
+
+2. The window
+
+With Tab you go through:
+- Your question to Pally: type here and press Enter to send.
+- Send and Stop.
+- Conversation: all messages, the newest at the bottom. Read them with the arrow keys. Enter opens a whole message, so you can read and copy it line by line.
+
+Shortcuts:
+- Ctrl+Alt+P: from any program to Pally Bediening.
+- Escape: stop Pally.
+- F1: this manual.
+- Ctrl+S: save the conversation in Documents.
+- Ctrl+plus, Ctrl+minus, Ctrl+0: letters bigger, smaller, normal.
+
+When you close the window, the program asks whether you want to exit (Yes), keep it running in the background (No), or do nothing (Cancel). In the background Pally can still operate your computer; Ctrl+Alt+P brings the window back.
+
+
+3. Letting Pally operate your computer
+
+Just ask, for example:
+- Open Word and write a letter to Marie. Save it in Dropbox as Letter to Marie.
+- Make a folder Holiday in Documents.
+- Put the file report.pdf from the desktop on my external disk.
+- Open GoldWave, make a new file and record.
+- In GoldWave open interview.wav, select from 1 minute 12.5 to 2 minutes 3, copy that to a new file and save it as Fragment.
+- What is in the window I was just in?
+
+Pally gives the program commands, the program carries them out and tells Pally what happened. So Pally works step by step until it is done.
+
+Permission: before anything changes, the program asks: "Pally wants to: ...". Choose Yes (Alt+Y), Yes to all for this request (Alt+A), No (Alt+N) or Stop (Alt+S). For dangerous things (deleting, shutting down, running commands) it always asks. In the Pally menu, Ask permission, you choose how often it asks.
+Do you want Pally only to talk and do nothing on your computer? Then uncheck "Pally may control the computer" in the Pally menu.
+Deleted files go to the Recycle Bin.
+
+
+4. Through WhatsApp
+
+Pally cannot send a message to your computer by itself. So Pally Bediening regularly asks Pally whether you asked something for your computer in WhatsApp.
+
+To turn it on:
+1. WhatsApp menu (Alt+W), "Work from a distance": turn on.
+2. WhatsApp menu, "Message for Pally": this message is then on the clipboard. Send it once to Pally in WhatsApp (paste with Ctrl+V). Then Pally knows what to do.
+
+After that you can say or type in WhatsApp: "Take over my computer and open Word." Pally first repeats what it understood and asks whether that is right. Only when you say or type yes does your computer do it. The program checks this itself too: it does not carry out a request without your yes. When it is done, Pally tells you how it went.
+
+In the WhatsApp menu you also choose how often the program checks (every minute by default) and what is allowed from a distance (by default: changes, nothing dangerous). From a distance the program does not ask permission on the screen, because you are probably not at the computer.
+
+The computer must be on and Pally Bediening must be running (in the background is fine).
+
+
+5. Starting with Windows, as administrator
+
+Settings menu (Alt+S), "Start with Windows, as administrator". Windows asks permission once: choose Yes with Alt+Y. After that Pally Bediening starts by itself when you sign in, with administrator rights. Then Pally can also operate programs that run as administrator. When you start the program yourself, it also runs as administrator, without a question.
+
+
+6. On the sign-in screen and after a restart
+
+This way Pally can reach your computer even when nobody is signed in, for example after a restart.
+
+Set up once:
+1. Settings menu, Sign-in screen, "Turn on working on the sign-in screen". Windows asks permission: choose Yes with Alt+Y.
+2. Do you have a Windows password or PIN? Then choose "Save Windows password" in the same menu and type it twice. It stays encrypted on your computer; Pally and WhatsApp never get it. No password? Then you don't need to do anything: on the sign-in screen the program just presses Enter.
+3. Also turn on "Work from a distance" (chapter 4).
+
+After that: after a restart you can say in WhatsApp "computer, sign in". On the sign-in screen Pally can only do a few things: read the screen, press keys, type, sign in and restart. After signing in, Pally Bediening starts by itself and everything works again.
+When your computer is locked or Windows asks for permission (an administrator question), Pally can press keys there too.
+
+Please note: anyone who can use your WhatsApp or Pally can then also sign in to your computer. Protect your phone well.
+In the Sign-in screen menu you can turn it off again; the saved password is then removed too.
+
+
+7. Other settings
+
+Settings menu:
+- Read answers aloud: on or off.
+- Colours: Light, Dark, Yellow on black, or Like Windows. With Windows high contrast the program always uses the Windows colours.
+- Letters: bigger, smaller, normal.
+- Taal / Language: Nederlands or English.
+
+
+8. Privacy
+
+Your questions, and what Pally reads on your computer, go to Pally, over the internet. Nothing else goes to the internet; the maker of Pally Bediening sees nothing. Your Pally key is stored encrypted on your computer. The log (File menu) shows what Pally did on your computer, without what was typed. More in the privacy statement (Help menu).
+
+
+9. Help
+
+Something not working? Look in the log (File menu, View log), or email the maker: Help menu, Email the maker (jaap.wortel@gmail.com).
