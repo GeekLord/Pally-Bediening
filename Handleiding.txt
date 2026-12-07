@@ -11,7 +11,7 @@ Let op: Pally is gemaakt door Pally Technologies, niet door de maker van Pally B
 De eerste keer krijg je een korte rondleiding. Je vindt hem later terug in het menu Help, Rondleiding.
 
 1. Start Pally Bediening. Je komt in het vak "Je vraag aan Pally".
-2. De eerste keer koppel je het programma met je eigen Pally-account: druk Alt+P (menu Pally) en kies "Koppelen met Pally". Je hoort een koppelcode, bijvoorbeeld PALLY-AJSN44. Die staat ook al op het klembord. Ga naar WhatsApp, plak de code met Ctrl+V in je chat met Pally en verstuur hem. Na een paar seconden hoor je dat het gelukt is. Je hebt geen browser nodig. Was je niet snel genoeg, dan verloopt de code; het programma haalt dan vanzelf een nieuwe en leest die voor. Dit hoef je maar één keer te doen.
+2. De eerste keer koppel je het programma met je eigen Pally-account: druk Alt+P (menu Pally) en kies "Koppelen met Pally". Je hoort een koppelcode, bijvoorbeeld PALLY-AJSN44. Die staat ook al op het klembord. Ga naar WhatsApp, plak de code met Ctrl+V in je chat met Pally en verstuur hem. Na een paar seconden hoor je dat het gelukt is. Er gaat ook een venster open met de code; letters en cijfers worden apart genoemd ("cijfer nul", "letter O"), zodat je ze niet verwisselt. Kies niet nog een keer Koppelen terwijl je wacht: dan wordt je code ongeldig. Je hebt geen browser nodig. Was je niet snel genoeg, dan verloopt de code; het programma haalt dan vanzelf een nieuwe en leest die voor. Dit hoef je maar één keer te doen.
 3. Typ je vraag en druk Enter. Het antwoord van Pally wordt voorgelezen en komt in de lijst "Gesprek".
 
 

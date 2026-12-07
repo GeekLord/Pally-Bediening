@@ -247,6 +247,7 @@ pub fn koppel(stop: &AtomicBool, toon_code: &dyn Fn(&str)) -> Result<String, Str
             basis::fout("Pally koppelpagina", basis::kort(&pagina_tekst, 300));
             return Err(t("Pally gaf geen koppelcode. Probeer het later nog eens.", "Pally did not give a link code. Please try again later."));
         };
+        basis::schrijf("Koppelen: Pally gaf een koppelcode (de code zelf staat niet in het logboek); wachten tot Pally hem heeft.");
         toon_code(&pally_code);
         let status_url = format!("{}/mcp/oauth/authorize/status?session={}", BASIS, url_enc(&sessie));
         loop {
@@ -281,13 +282,15 @@ pub fn koppel(stop: &AtomicBool, toon_code: &dyn Fn(&str)) -> Result<String, Str
                         basis::fout("Pally koppelen", "geen code of verkeerde state in redirect_url");
                         return Err(t("Pally stuurde een onbekend antwoord. Kies nog een keer Koppelen.", "Pally sent an unknown answer. Choose Link again."));
                     }
+                    basis::schrijf("Koppelen: Pally heeft de code ontvangen.");
                     break 'buiten;
                 }
                 "expired" => {
-                    basis::schrijf("Koppelcode verlopen; nieuwe code opgehaald.");
+                    basis::schrijf("Koppelen: de code is verlopen (Pally kreeg hem niet binnen 10 minuten); er komt een nieuwe.");
                     continue 'buiten;
                 }
-                _ => {}
+                "pending" => {}
+                ander => basis::schrijf(&format!("Koppelen: onbekende stand bij Pally: {}", basis::kort(ander, 60))),
             }
         }
     }

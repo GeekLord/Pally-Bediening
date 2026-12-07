@@ -10,6 +10,7 @@ Versie 0.0.0.1 (december 2026), testversie
 - GoldWave: mixen met Control M komt op de eindmarkering (de cursor), niet aan het begin van het bestand. Lukt dat niet, dan mixt het programma niets en zegt het waarom.
 - GoldWave: een hele genummerde reeks (01, 02, 03 ...) in één keer inmixen, precies achter elkaar zonder gaten of overlap, beginnend op de cursor.
 - GoldWave: na het mixen wordt het grote bestand altijd als WAV opgeslagen.
+- Koppelen met Pally: een venster met de koppelcode, cijfers en letters apart uitgesproken, en een tweede keer Koppelen maakt de code niet meer ongeldig.
 - Voordoen en nadoen (menu Voordoen, Control Alt K): het programma kijkt mee hoe jij iets doet en doet het daarna snel na. Foutjes haal je eruit met Control Alt Backspace, door "foutje" te zeggen, of achteraf in de lijst. Wachtwoorden worden nooit onthouden.
 - Alles van Desktop Commander: processen, bestanden bewerken, zoeken in bestanden.
 - Via WhatsApp: Pally herhaalt eerst wat Pally begrepen heeft; pas na jouw ja doet je computer het.

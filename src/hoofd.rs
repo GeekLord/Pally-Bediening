@@ -427,32 +427,93 @@ fn open_bericht() {
     }
 }
 
+static KOPPELVENSTER: AtomicIsize = AtomicIsize::new(0);
+
+/// De code duidelijk uitspreken: cijfers als "cijfer nul", zodat O en 0, I en 1 niet door elkaar gaan.
+fn spel_code(code: &str) -> String {
+    let cijfers = [t("nul", "zero"), t("een", "one"), t("twee", "two"), t("drie", "three"), t("vier", "four"), t("vijf", "five"), t("zes", "six"), t("zeven", "seven"), t("acht", "eight"), t("negen", "nine")];
+    code.trim_start_matches("PALLY-")
+        .chars()
+        .map(|c| match c.to_digit(10) {
+            Some(d) => format!("{} {}", t("cijfer", "digit"), cijfers[d as usize]),
+            None => format!("{} {}", t("letter", "letter"), c),
+        })
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+/// Het venster met de koppelcode: blijft open tot Pally de code heeft (of je stopt).
+fn toon_koppelcode(code: String) {
+    let oud = HWND(KOPPELVENSTER.swap(0, Ordering::SeqCst) as _);
+    if !oud.0.is_null() {
+        venster::sluit_hwnd(oud);
+    }
+    let v = Venster::nieuw(&t("Koppelcode voor Pally", "Link code for Pally"), 560, Some(h(&HOOFD)), false, false);
+    KOPPELVENSTER.store(v.hwnd.0 as isize, Ordering::SeqCst);
+    v.label(&t(
+        "Stuur deze code nu in je chat met Pally (WhatsApp). Hij staat al op het klembord: plak hem met Control V en verstuur. \
+Kies niet nog een keer Koppelen: dan wordt deze code ongeldig. De code is 10 minuten geldig. Dit venster gaat vanzelf dicht als Pally de code heeft.",
+        "Send this code in your chat with Pally (WhatsApp) now. It is already on the clipboard: paste it with Control V and send. \
+Do not choose Link again: that makes this code invalid. The code is valid for 10 minutes. This window closes by itself once Pally has the code.",
+    ));
+    let vak = v.uitleg(&t("&Koppelcode", "&Link code"), &format!("{}\r\n{}", code, spel_code(&code)), 3);
+    let hw = v.hwnd;
+    let kop = t("Code &kopiëren", "&Copy code");
+    let sto = t("&Stoppen met koppelen", "&Stop linking");
+    let c2 = code.clone();
+    v.knoppen(
+        vec![
+            (&kop, Rc::new(move || {
+                let _ = crate::computer::zet_klembord(&c2);
+                meld(&t("De code staat op het klembord.", "The code is on the clipboard."));
+            })),
+            (&sto, Rc::new(move || {
+                stop().store(true, Ordering::SeqCst);
+                venster::sluit_hwnd(hw);
+            })),
+        ],
+        false,
+    );
+    v.toon(Some(vak));
+}
+
+fn sluit_koppelvenster() {
+    venster::op_ui(|| {
+        let oud = HWND(KOPPELVENSTER.swap(0, Ordering::SeqCst) as _);
+        if !oud.0.is_null() {
+            venster::sluit_hwnd(oud);
+        }
+    });
+}
+
 fn koppelen() {
     if BEZIG.swap(true, Ordering::SeqCst) {
-        meld(&t("Pally is nog bezig. Probeer het zo nog eens.", "Pally is still busy. Try again in a moment."));
+        // Een tweede poging zou de code van de eerste ongeldig maken.
+        meld(&t(
+            "Het koppelen loopt al. Stuur de code die je hebt gekregen naar Pally; kies niet nog een keer Koppelen.",
+            "Linking is already running. Send the code you got to Pally; do not choose Link again.",
+        ));
         return;
     }
     meld(&t("Even geduld: Pally Bediening vraagt een koppelcode aan Pally.", "One moment: Pally Bediening asks Pally for a link code."));
     std::thread::spawn(|| {
         stop().store(false, Ordering::SeqCst);
         let r = pally::koppel(stop(), &|code: &str| {
-            // De code op het klembord, en voorlezen letter voor letter (zodat de schermlezer hem goed uitspreekt).
             let _ = crate::computer::zet_klembord(code);
-            let los: String = code.chars().map(|c| if c == '-' { ", ".to_string() } else { format!("{} ", c) }).collect();
             meld(&format!(
-                "{}{}{}{}",
+                "{}{}. {}",
                 t("Je koppelcode is ", "Your link code is "),
-                code,
-                t(
-                    ". Hij staat op het klembord. Stuur hem nu in WhatsApp naar Pally: plak hem met Ctrl+V en verstuur. Daarna gaat het vanzelf verder. Letter voor letter: ",
-                    ". It is on the clipboard. Send it to Pally in WhatsApp now: paste it with Ctrl+V and send. Then it continues by itself. Letter by letter: ",
-                ),
-                los.trim_end()
+                spel_code(code),
+                t("Hij staat op het klembord. Stuur hem nu in WhatsApp naar Pally.", "It is on the clipboard. Send it to Pally in WhatsApp now.")
             ));
             let c = code.to_string();
-            venster::op_ui(move || venster::zet_tekst(h(&STATUS), &format!("{}{}", t("Koppelcode voor Pally: ", "Link code for Pally: "), c)));
+            venster::op_ui(move || {
+                venster::zet_tekst(h(&STATUS), &format!("{}{}", t("Koppelcode voor Pally: ", "Link code for Pally: "), c));
+                toon_koppelcode(c);
+            });
         });
         BEZIG.store(false, Ordering::SeqCst);
+        sluit_koppelvenster();
         match r {
             Ok(s) => {
                 meld(&s);

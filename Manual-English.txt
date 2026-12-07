@@ -11,7 +11,7 @@ Please note: Pally is made by Pally Technologies, not by the maker of Pally Bedi
 The first time you get a short tour. You can find it again later in the Help menu, Tour.
 
 1. Start Pally Bediening. You are in the box "Your question to Pally".
-2. The first time, link the program with your own Pally account: press Alt+P (Pally menu) and choose "Link with Pally". You hear a link code, for example PALLY-AJSN44. It is already on the clipboard. Go to WhatsApp, paste the code with Ctrl+V in your chat with Pally and send it. After a few seconds you hear that it worked. You do not need a browser. If you were not fast enough, the code expires; the program then gets a new one by itself and reads it aloud. You only do this once.
+2. The first time, link the program with your own Pally account: press Alt+P (Pally menu) and choose "Link with Pally". You hear a link code, for example PALLY-AJSN44. It is already on the clipboard. Go to WhatsApp, paste the code with Ctrl+V in your chat with Pally and send it. After a few seconds you hear that it worked. A window with the code also opens; letters and digits are named separately ("digit zero", "letter O"), so you do not mix them up. Do not choose Link again while you wait: that makes your code invalid. You do not need a browser. If you were not fast enough, the code expires; the program then gets a new one by itself and reads it aloud. You only do this once.
 3. Type your question and press Enter. Pally's answer is read aloud and goes into the list "Conversation".
 
 
