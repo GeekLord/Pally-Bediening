@@ -3,7 +3,7 @@
 //! Dit programma praat zelf met Pally, zonder Claude of ChatGPT ertussen:
 //! - Inloggen: OAuth 2.1 met eigen aanmelding (dynamic client registration) en PKCE.
 //!   De browser (Firefox) komt terug op 127.0.0.1 (een vrije poort), daar luistert het programma even.
-//! - Praten: de MCP-server van Pally (https://agent.pally.com/mcp, Streamable HTTP),
+//! - Praten: de MCP-server van Pally (https://api.app.pally.com/mcp, Streamable HTTP),
 //!   met de tools message_pally (vraag sturen) en check_pally (antwoord ophalen als Pally nog bezig was).
 //! - De sleutel staat versleuteld met Windows (DPAPI, alleen voor deze gebruiker) in pally.dat.
 //! Pally zet achter een antwoord soms een Engels briefje voor AI-programma's ("Relay note"): dat gaat eruit.
@@ -17,8 +17,8 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
-const BASIS: &str = "https://agent.pally.com";
-const MCP: &str = "https://agent.pally.com/mcp";
+const BASIS: &str = "https://api.app.pally.com";
+const MCP: &str = "https://api.app.pally.com/mcp";
 const PROTOCOL: &str = "2025-06-18";
 
 /// Iets waar je een bericht naartoe stuurt en een antwoord van terugkrijgt: Pally zelf, of de proef-Pally.
@@ -208,7 +208,7 @@ pub fn koppel(stop: &AtomicBool, toon_code: &dyn Fn(&str)) -> Result<String, Str
         "grant_types": ["authorization_code", "refresh_token"],
         "response_types": ["code"],
         "token_endpoint_auth_method": "none",
-        "scope": "mcp"
+        "scope": "pally"
     });
     let antw = post(&format!("{}/mcp/oauth/register", BASIS), &aanmelding.to_string(), "application/json")?;
     let v: Value = serde_json::from_str(&antw).map_err(|e| e.to_string())?;
@@ -219,7 +219,7 @@ pub fn koppel(stop: &AtomicBool, toon_code: &dyn Fn(&str)) -> Result<String, Str
     let challenge = b64url(ring::digest::digest(&ring::digest::SHA256, verifier.as_bytes()).as_ref());
     let staat = willekeurig(16);
     let url = format!(
-        "{}/mcp/oauth/authorize?response_type=code&client_id={}&redirect_uri={}&code_challenge={}&code_challenge_method=S256&scope=mcp&state={}&resource={}",
+        "{}/mcp/oauth/authorize?response_type=code&client_id={}&redirect_uri={}&code_challenge={}&code_challenge_method=S256&scope=pally&state={}&resource={}",
         BASIS,
         url_enc(&client_id),
         url_enc(&redirect),
@@ -459,6 +459,78 @@ fn begin(k: &mut Koppeling) -> Result<(), McpFout> {
     Ok(())
 }
 
+/// De namen van Pally's tools (en hun invoer) worden bij de server opgevraagd: de nieuwe server (api.app.pally.com)
+/// kan ze anders noemen dan de oude (message_pally met text, check_pally met turn_id).
+#[derive(Clone)]
+struct Namen {
+    stuur: String,
+    stuur_arg: String,
+    check: String,
+    check_arg: String,
+}
+
+static NAMEN: Mutex<Option<Namen>> = Mutex::new(None);
+
+fn kies_arg(tool: &Value, voorkeur: &[&str], standaard: &str) -> String {
+    let props = tool["inputSchema"]["properties"].as_object();
+    let verplicht: Vec<String> = tool["inputSchema"]["required"].as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default();
+    if let Some(p) = props {
+        for v in voorkeur {
+            if p.contains_key(*v) {
+                return v.to_string();
+            }
+        }
+        for v in voorkeur {
+            if let Some(k) = p.keys().find(|k| k.to_lowercase().contains(v)) {
+                return k.clone();
+            }
+        }
+        if let Some(r) = verplicht.first() {
+            return r.clone();
+        }
+        if let Some(k) = p.keys().next() {
+            return k.clone();
+        }
+    }
+    standaard.to_string()
+}
+
+fn namen(k: &mut Koppeling) -> Namen {
+    if let Some(n) = NAMEN.lock().unwrap().clone() {
+        return n;
+    }
+    let mut n = Namen { stuur: "message_pally".into(), stuur_arg: "text".into(), check: "check_pally".into(), check_arg: "turn_id".into() };
+    if let Ok(r) = verzoek(k, "tools/list", Some(json!({})), false, true) {
+        let tools: Vec<Value> = r["tools"].as_array().cloned().unwrap_or_default();
+        let lijst: Vec<String> = tools.iter().filter_map(|t| t["name"].as_str().map(String::from)).collect();
+        basis::schrijf(&format!("Pally-tools: {}", lijst.join(", ")));
+        let zoek = |woorden: &[&str]| -> Option<&Value> {
+            for w in woorden {
+                if let Some(t) = tools.iter().find(|t| t["name"].as_str().map(|x| x.to_lowercase() == *w).unwrap_or(false)) {
+                    return Some(t);
+                }
+            }
+            for w in woorden {
+                if let Some(t) = tools.iter().find(|t| t["name"].as_str().map(|x| x.to_lowercase().contains(w)).unwrap_or(false)) {
+                    return Some(t);
+                }
+            }
+            None
+        };
+        if let Some(t) = zoek(&["message_pally", "message", "send", "ask", "chat", "talk"]) {
+            n.stuur = t["name"].as_str().unwrap_or("message_pally").to_string();
+            n.stuur_arg = kies_arg(t, &["text", "message", "prompt", "content", "question"], "text");
+        }
+        if let Some(t) = zoek(&["check_pally", "check", "status", "poll", "result", "wait"]) {
+            n.check = t["name"].as_str().unwrap_or("check_pally").to_string();
+            n.check_arg = kies_arg(t, &["turn_id", "turn", "id"], "turn_id");
+        }
+        basis::schrijf(&format!("Pally: sturen met {}({}), ophalen met {}({})", n.stuur, n.stuur_arg, n.check, n.check_arg));
+    }
+    *NAMEN.lock().unwrap() = Some(n.clone());
+    n
+}
+
 pub struct Antwoord {
     pub klaar: bool,
     pub turn_id: Option<String>,
@@ -495,7 +567,7 @@ pub fn lees_antwoord(gestructureerd: Option<&Value>, tekst: &str) -> Antwoord {
     }
     let Some(pj) = pj else {
         static BEZIG: OnceLock<regex::Regex> = OnceLock::new();
-        let re = BEZIG.get_or_init(|| regex::Regex::new(r"(?is)still\s+working.*?turn_id\W+([A-Za-z0-9_\-]+)").unwrap());
+        let re = BEZIG.get_or_init(|| regex::Regex::new(r"(?is)still\s+working.*?(?:turn_id|turn|id)\W+([A-Za-z0-9_\-]+)").unwrap());
         if let Some(m) = re.captures(tekst) {
             return Antwoord { klaar: false, turn_id: Some(m[1].to_string()), tekst: String::new() };
         }
@@ -546,7 +618,11 @@ impl Bron for Pally {
             return Err(t("Pally is nog niet gekoppeld. Kies in het menu Pally: Koppelen.", "Pally isn't linked yet. In the Pally menu, choose Link."));
         };
         let res = (|| -> Result<Option<String>, McpFout> {
-            let mut a = tool(&mut k, "message_pally", json!({"text": tekst}))?;
+            if SESSIE.lock().unwrap().is_none() {
+                begin(&mut k)?;
+            }
+            let nm = namen(&mut k);
+            let mut a = tool(&mut k, &nm.stuur, json!({ nm.stuur_arg.clone(): tekst }))?;
             let begin = Instant::now();
             let mut gemeld = false;
             while !a.klaar {
@@ -567,7 +643,7 @@ impl Bron for Pally {
                         "Pally still has no answer after 10 minutes. Pally may send it to your Pally chat later.",
                     )));
                 }
-                a = tool(&mut k, "check_pally", json!({"turn_id": id}))?;
+                a = tool(&mut k, &nm.check, json!({ nm.check_arg.clone(): id }))?;
             }
             Ok(Some(a.tekst.trim().to_string()))
         })();

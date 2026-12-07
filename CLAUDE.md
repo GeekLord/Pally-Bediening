@@ -52,7 +52,10 @@ Voor iedereen (niet alleen Jaap). Werkt met JAWS, NVDA en Verteller, helemaal me
   instelling mcptoestemming). Client: mcp.json in eigen_map, acties mcp_list_tools/mcp_call (stdio of url zonder login). Eigen JSON-RPC, geen rmcp.
 - Koppelen met Pally (7 dec 2026): de authorize-pagina toont een code PALLY-XXXXXX die de gebruiker in zijn Pally-chat (WhatsApp) stuurt;
   de pagina pollt /mcp/oauth/authorize/status?session=... ({status: pending|completed|expired, redirect_url}). Het programma doet dat zelf
-  zonder browser (sessie en code uit de HTML met regex). agent.pally.com staat in de netwerkinstellingen van de cloud.
+  zonder browser (sessie en code uit de HTML met regex).
+- Adres (Jaap, 7 dec 2026): https://api.app.pally.com/mcp (scope "pally", client_id mcc_...), NIET meer agent.pally.com.
+  Toolnamen worden met tools/list opgevraagd (Namen in pally.rs; terugval message_pally/text en check_pally/turn_id) en gelogd.
+  api.app.pally.com, app.pally.com en agent.pally.com staan in de netwerkinstellingen van de cloud.
 
 - `voordoen.rs` [V01-V06] (Jaap, 7 dec 2026): meekijken met WH_KEYBOARD_LL (alleen aan na Ctrl+Alt+K / "kijk mee" / actie watch_user),
   stappen {window}/{keys,times}/{text}/{password}; foutjes: Ctrl+Alt+Backspace, "foutje" (typen of via Pally), lijst achteraf;
