@@ -51,6 +51,9 @@ Vraag het gewoon, bijvoorbeeld:
   het programma zet ze eerst precies achter elkaar, zonder gaten en zonder overlap, en mixt dat geheel op de eindmarkering
   (de cursor) van het grote bestand. Heb je de bestanden al in GoldWave geopend, dan mag je de map weglaten. De aan elkaar
   geplakte reeks blijft daarna open in een eigen venster (niet opgeslagen), zodat je hem kunt naluisteren of sluiten.
+- Na het mixen slaat het programma het grote bestand altijd op als WAV. Was het al een WAV-bestand, dan gewoon opslaan.
+  Was het bijvoorbeeld een MP3, dan komt er een WAV-bestand met dezelfde naam in dezelfde map bij. Wil je een keer niet
+  opslaan, zeg dat er dan bij.
 - Wat staat er in het venster waar ik net was?
 - Lees de tekst op het scherm voor (ook in plaatjes en programma's die niets aan de schermlezer geven).
 - Zet het bestand verslag.docx op mijn USB-stick.

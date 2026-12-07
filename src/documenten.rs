@@ -527,13 +527,13 @@ const GOLDWAVE_UITLEG: &str = "Operate GoldWave (audio editor), using its own ke
 \"save\" (Ctrl+S), \"save_as\" (\"path\": File > Save As, fills in the file name; the type follows the extension .wav .mp3 .flac ...), \
 \"save_selection_as\" (\"path\": Edit > Copy To, saves only the selection), \"keys\" (\"keys\": any other GoldWave shortcut), \
 MIXING (copy the other sound to the clipboard first with select_all + copy in its window): \
-\"mix\" (Ctrl+M: mixes the clipboard into the current sound AT THE FINISH MARKER / cursor: 0.00 of the clipboard lands exactly on the finish marker, never at the start of the file; \"from\": \"start\" to use the start marker instead; \"at\": optional extra seconds after that point, precise to thousandths; \"volume_db\": optional, 0 = full, -6 = half, -12 for background music under a voice), \
+\"mix\" (Ctrl+M: mixes the clipboard into the current sound AT THE FINISH MARKER / cursor: 0.00 of the clipboard lands exactly on the finish marker, never at the start of the file; after mixing the big file is ALWAYS saved as WAV (same name and folder, .wav; \"save\": false only if the user asks not to save); \"from\": \"start\" to use the start marker instead; \"at\": optional extra seconds after that point, precise to thousandths; \"volume_db\": optional, 0 = full, -6 = half, -12 for background music under a voice), \
 \"crossfade\" (Ctrl+D: crossfades the clipboard with the selection, use select_all first to put the next song after the whole sound; \"duration\": seconds of overlap), \
 \"paste_begin\" (Ctrl+B), \"paste_end\" (Ctrl+E: put the clipboard after the end, for a jingle between songs), \"paste_finish\" (Ctrl+F), \"overwrite\" (Ctrl+K), \"replace\" (Ctrl+R), \
 \"insert_silence\" (\"duration\": seconds), \"fade_in\" / \"fade_out\" (on the selection; \"volume_db\": start or end volume, default -160 = silence), \
 \"change_volume\" (\"volume_db\"), \"maximize\" (normalize; \"volume_db\" default -1), \"loudness\" (opens the window: read_window), \"trim_silence\" (Ctrl+Backspace), \
 \"cue\" (Q: cue point at the start marker), \"next_cue\", \"previous_cue\", \"merge_files\" (Tools > File Merger: joins whole files one after another; then read_window). \
-\"mix_sequence\" (mixes a whole numbered series (01, 02, 03 ...) in one go into the big file: first joins them sample-exact one after another, no gaps and no overlap, in number order, then mixes the result at the finish marker / cursor of the big file. \"folder\": the folder with the files (best), or \"files\": list of paths; without both it takes the sound windows already open in GoldWave; \"target\": name of the big file (default: the window in front now); \"volume_db\": optional). Use this when the user asks to mix a series of files in. \
+\"mix_sequence\" (mixes a whole numbered series (01, 02, 03 ...) in one go into the big file: first joins them sample-exact one after another, no gaps and no overlap, in number order, then mixes the result at the finish marker / cursor of the big file and saves the big file as WAV. \"folder\": the folder with the files (best), or \"files\": list of paths; without both it takes the sound windows already open in GoldWave; \"target\": name of the big file (default: the window in front now); \"volume_db\": optional). Use this when the user asks to mix a series of files in. \
 To mix a list of songs and jingles in a row WITH crossfades: open the first song; for each next file: open it, select_all, copy, focus the first sound window (menu Window in GoldWave), select_all, then crossfade (songs) or paste_end (jingle). \
 To put music under speech: copy the music, go to the speech sound, select from where the music must start, then mix with volume_db -12 (or lower). Listen with play_selection to check}. \
 For all effects and other commands (Effect > Volume > Fade In, Effect > Filter > Noise Reduction, ...) use the command menu with window GoldWave, then read_window to fill in the effect window. \
@@ -876,6 +876,51 @@ fn gw_reeks(g: &Gegevens, h: windows::Win32::Foundation::HWND, toetsen: &std::co
     ))
 }
 
+/// Het grote bestand na het mixen altijd als WAV opslaan (Jaap, 7 dec 2026). Is het al .wav: gewoon opslaan.
+/// Anders: Opslaan als, zelfde naam en map, met .wav en het type Wave.
+fn gw_opslaan_wav(h: windows::Win32::Foundation::HWND, toetsen: &std::collections::BTreeMap<String, String>) -> String {
+    let naam = gw_naam(&computer::titel(h));
+    if naam.to_lowercase().ends_with(".wav") {
+        if voer_uit(h, toetsen.get("save").map(|s| s.as_str()).unwrap_or("ctrl+s")).is_err() {
+            return " Saving did NOT work: tell the user and use read_window.".into();
+        }
+        std::thread::sleep(Duration::from_millis(800));
+        gw_rustig(h, 120);
+        if voorop() != h {
+            return format!(" GoldWave asks something while saving ({}): use read_window.", computer::titel(voorop()));
+        }
+        return format!(" Saved as WAV ({}).", naam);
+    }
+    let Ok(()) = voer_uit(h, toetsen.get("save_as").map(|s| s.as_str()).unwrap_or("menu: File > Save As")) else {
+        return " The Save As window did not open, so it is NOT saved as WAV yet: use read_window.".into();
+    };
+    let Some(d) = wacht_op_dialoog(h) else {
+        return " The Save As window did not open, so it is NOT saved as WAV yet: use read_window.".into();
+    };
+    let velden = ["File name", "Bestandsnaam", "Filename", "Naam"];
+    let huidig = crate::uia::lees_veld(d, &velden).unwrap_or_else(|| naam.clone());
+    let nieuw = match huidig.rfind('.') {
+        Some(i) if !huidig[i..].contains(['\\', '/']) => format!("{}.wav", &huidig[..i]),
+        _ => format!("{}.wav", huidig),
+    };
+    let soort = crate::uia::kies_in_lijst(d, &["Save as type", "Opslaan als type", "Type"], &["wav", "wave"]);
+    if crate::uia::vul_veld(d, &velden, &nieuw).is_err() {
+        return format!(" The Save As window is open, but the file name could not be filled in. Use read_window: choose type Wave and name {}.", nieuw);
+    }
+    computer::zet_voor(d);
+    computer::druk_combinatie(&[0x0D]);
+    std::thread::sleep(Duration::from_millis(1200));
+    gw_rustig(h, 120);
+    let mut r = format!(" Saved as WAV: {}.", nieuw);
+    if soort.is_err() {
+        r.push_str(" (Could not choose the type Wave in the list; GoldWave used the .wav name. Check it with read_window if unsure.)");
+    }
+    if voorop() != h {
+        r.push_str(&format!(" GoldWave asks something now ({}): use read_window.", computer::titel(voorop())));
+    }
+    r
+}
+
 fn goldwave(g: &Gegevens) -> Uitkomst {
     let doe = g.s("do").to_lowercase();
     let toetsen = goldwave_toetsen();
@@ -1015,6 +1060,9 @@ fn goldwave(g: &Gegevens) -> Uitkomst {
             let mut r = format!("Done in GoldWave: {}.{}", doe, plek);
             if nu != h {
                 r.push_str(&format!(" A window is open now ({}): use read_window, GoldWave may ask something.", computer::titel(nu)));
+            } else if doe == "mix" && g.s("save").to_lowercase() != "no" && g.0.get("save") != Some(&serde_json::Value::Bool(false)) {
+                gw_rustig(h, 120);
+                r.push_str(&gw_opslaan_wav(h, &toetsen));
             }
             Ok(r)
         }

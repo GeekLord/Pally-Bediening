@@ -51,6 +51,9 @@ Just ask, for example:
   the program first puts them exactly one after another, with no gaps and no overlap, and mixes the whole at the finish marker
   (the cursor) of the big file. If the files are already open in GoldWave, you can leave out the folder. The joined series stays
   open in its own window afterwards (not saved), so you can listen to it or close it.
+- After mixing, the program always saves the big file as WAV. If it was already a WAV file, it simply saves.
+  If it was for example an MP3, a WAV file with the same name appears in the same folder. If you do not want to save
+  for once, say so.
 - What is in the window I was just in?
 - Read the text on the screen aloud (also in pictures and programs that give nothing to the screen reader).
 - Put the file report.docx on my USB stick.

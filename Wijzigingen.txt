@@ -9,6 +9,7 @@ Versie 0.0.0.1 (december 2026), testversie
 - GoldWave mixen: mixen met Control M (op een tijd en met een volume), overgang (crossfade), plakken aan het begin of eind, stilte invoegen, fade in en fade out, volume, normaliseren, cue-punten en bestanden samenvoegen. Ook een hele map met liedjes en jingles na elkaar.
 - GoldWave: mixen met Control M komt op de eindmarkering (de cursor), niet aan het begin van het bestand. Lukt dat niet, dan mixt het programma niets en zegt het waarom.
 - GoldWave: een hele genummerde reeks (01, 02, 03 ...) in één keer inmixen, precies achter elkaar zonder gaten of overlap, beginnend op de cursor.
+- GoldWave: na het mixen wordt het grote bestand altijd als WAV opgeslagen.
 - Alles van Desktop Commander: processen, bestanden bewerken, zoeken in bestanden.
 - Via WhatsApp: Pally herhaalt eerst wat Pally begrepen heeft; pas na jouw ja doet je computer het.
 - Starten met Windows als beheerder.

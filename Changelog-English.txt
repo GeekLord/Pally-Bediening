@@ -9,6 +9,7 @@ Version 0.0.0.1 (December 2026), test version
 - GoldWave mixing: mix with Control M (at a time and volume), crossfade, paste at the beginning or end, insert silence, fade in and fade out, volume, normalize, cue points and merging files. Also a whole folder of songs and jingles in a row.
 - GoldWave: mixing with Control M lands at the finish marker (the cursor), not at the start of the file. If that fails, the program mixes nothing and says why.
 - GoldWave: mix a whole numbered series (01, 02, 03 ...) in one go, exactly one after another without gaps or overlap, starting at the cursor.
+- GoldWave: after mixing, the big file is always saved as WAV.
 - Everything from Desktop Commander: processes, editing files, searching in files.
 - Through WhatsApp: Pally first repeats what it understood; only after your yes does your computer do it.
 - Start with Windows as administrator.

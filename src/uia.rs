@@ -374,6 +374,51 @@ pub fn menu_regels(h: HWND, boven: &str) -> Result<Vec<String>, String> {
     r
 }
 
+/// In een keuzelijst (combobox) op naam de regel kiezen waarin `bevat` staat, bijvoorbeeld "Save as type" -> "wav".
+pub fn kies_in_lijst(h: HWND, namen: &[&str], bevat: &[&str]) -> Result<String, String> {
+    let hv = h.0 as isize;
+    let namen: Vec<String> = namen.iter().map(|s| s.to_string()).collect();
+    let bevat: Vec<String> = bevat.iter().map(|s| s.to_lowercase()).collect();
+    met_limiet(15, "Choosing from a list", move |st| unsafe {
+        let h = HWND(hv as _);
+        let mut lijst = None;
+        for n in &namen {
+            if let Ok(e) = vind_onderdeel(st, 0, n, h, true) {
+                lijst = Some(e);
+                break;
+            }
+        }
+        let lijst = lijst.ok_or("list not found")?;
+        if let Some(p) = patroon::<IUIAutomationExpandCollapsePattern>(&lijst, UIA_ExpandCollapsePatternId) {
+            let _ = p.Expand();
+            std::thread::sleep(Duration::from_millis(300));
+        }
+        let cond = st.auto.CreateTrueCondition().map_err(|e| e.to_string())?;
+        let alle = lijst.FindAll(TreeScope_Descendants, &cond).map_err(|e| e.to_string())?;
+        for i in 0..alle.Length().unwrap_or(0) {
+            let Ok(e) = alle.GetElement(i) else { continue };
+            if soort(&e) != UIA_ListItemControlTypeId.0 {
+                continue;
+            }
+            let n = naam(&e);
+            let kl = n.to_lowercase();
+            if bevat.iter().any(|b| kl.contains(b.as_str())) {
+                if let Some(p) = patroon::<IUIAutomationSelectionItemPattern>(&e, UIA_SelectionItemPatternId) {
+                    p.Select().map_err(|e| e.to_string())?;
+                }
+                if let Some(p) = patroon::<IUIAutomationExpandCollapsePattern>(&lijst, UIA_ExpandCollapsePatternId) {
+                    let _ = p.Collapse();
+                }
+                return Ok(n);
+            }
+        }
+        if let Some(p) = patroon::<IUIAutomationExpandCollapsePattern>(&lijst, UIA_ExpandCollapsePatternId) {
+            let _ = p.Collapse();
+        }
+        Err("item not found".into())
+    })
+}
+
 /// De waarde van een veld lezen op naam (bijvoorbeeld de eindmarkering in GoldWave).
 pub fn lees_veld(h: HWND, namen: &[&str]) -> Option<String> {
     for n in namen {
