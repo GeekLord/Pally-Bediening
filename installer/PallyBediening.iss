@@ -22,6 +22,8 @@ DisableWelcomePage=yes
 DisableDirPage=yes
 DisableReadyPage=yes
 DisableReadyMemo=yes
+; Jaaps wens (7 dec 2026): zo min mogelijk drukken. Geen vakjes, geen klaar-scherm: taal kiezen, Enter, en het programma start vanzelf.
+DisableFinishedPage=yes
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
@@ -36,26 +38,17 @@ UsePreviousLanguage=no
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
-CloseApplications=yes
+; Draait Pally Bediening nog, dan sluit het installatieprogramma het zonder extra vraag.
+CloseApplications=force
+RestartApplications=no
 
 [Languages]
 Name: "nl"; MessagesFile: "compiler:Languages\Dutch.isl"
 Name: "en"; MessagesFile: "compiler:Default.isl"
 
 [CustomMessages]
-nl.Bureaublad=Een snelkoppeling op het bureaublad zetten
-en.Bureaublad=Put a shortcut on the desktop
-nl.StartMenu=Een snelkoppeling in het Startmenu zetten
-en.StartMenu=Put a shortcut in the Start menu
-nl.NuStarten=Pally Bediening nu starten
-en.NuStarten=Start Pally Bediening now
 nl.Handleiding=Handleiding
 en.Handleiding=Manual
-
-[Tasks]
-; Zonder kopje erboven: dan leest de schermlezer elk vakje gewoon voor.
-Name: "bureaublad"; Description: "{cm:Bureaublad}"
-Name: "startmenu"; Description: "{cm:StartMenu}"
 
 [InstallDelete]
 Type: files; Name: "{app}\PallyBediening.exe"
@@ -74,30 +67,28 @@ Type: filesandordirs; Name: "{app}"
 Source: "..\installatiemap\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{group}\Pally Bediening"; Filename: "{app}\PallyBediening.exe"; Tasks: startmenu
-Name: "{group}\{cm:Handleiding}"; Filename: "{app}\{code:HandleidingNaam}"; Tasks: startmenu
-Name: "{group}\{cm:UninstallProgram,Pally Bediening}"; Filename: "{uninstallexe}"; Tasks: startmenu
-Name: "{userdesktop}\Pally Bediening"; Filename: "{app}\PallyBediening.exe"; Tasks: bureaublad
+Name: "{group}\Pally Bediening"; Filename: "{app}\PallyBediening.exe"
+Name: "{group}\{cm:Handleiding}"; Filename: "{app}\{code:HandleidingNaam}"
+Name: "{group}\{cm:UninstallProgram,Pally Bediening}"; Filename: "{uninstallexe}"
+Name: "{userdesktop}\Pally Bediening"; Filename: "{app}\PallyBediening.exe"
 
 [Run]
-Filename: "{app}\PallyBediening.exe"; Description: "{cm:NuStarten}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\PallyBediening.exe"; Flags: nowait skipifsilent; BeforeInstall: SchrijfTaal
 
 [Code]
-// Op elk scherm staat de focus meteen op Volgende, Installeren of Voltooien. De vakjes bereik je met Shift+Tab.
-procedure CurPageChanged(CurPageID: Integer);
-begin
-  // Alleen als de knop er is: tijdens het installeren is hij verborgen (anders: "Cannot focus a disabled or invisible window").
-  if WizardForm.NextButton.Visible and WizardForm.NextButton.Enabled and WizardForm.Visible then
-    WizardForm.ActiveControl := WizardForm.NextButton;
-end;
-
 function HandleidingNaam(Param: String): String;
 begin
   if ActiveLanguage = 'en' then Result := 'Manual-English.txt' else Result := 'Handleiding.txt';
 end;
 
+// De gekozen taal voor het programma, vóór het starten (en ook bij stil installeren).
+procedure SchrijfTaal;
+begin
+  SaveStringToFile(ExpandConstant('{app}\taal.txt'), ActiveLanguage, False);
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
   if CurStep = ssPostInstall then
-    SaveStringToFile(ExpandConstant('{app}\taal.txt'), ActiveLanguage, False);
+    SchrijfTaal;
 end;

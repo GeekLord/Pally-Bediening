@@ -243,7 +243,11 @@ fn werker(rx: mpsc::Receiver<Taak>) {
     let mut recent: Vec<(String, Instant)> = vec![];
     let mut sinds: Option<chrono::DateTime<chrono::Local>> = None;
     while let Ok(taak) = rx.recv() {
-        BEZIG.store(true, Ordering::SeqCst);
+        // Het stille kijken naar WhatsApp telt niet als "bezig": dan kun je gewoon een vraag typen (die komt daarna).
+        let mut echt = !matches!(taak, Taak::Kijk);
+        if echt {
+            BEZIG.store(true, Ordering::SeqCst);
+        }
         match taak {
             Taak::Gepland(o) => {
                 crate::extra::speel(crate::extra::Geluid::Begin);
@@ -285,6 +289,8 @@ fn werker(rx: mpsc::Receiver<Taak>) {
                             let _ = pally::Pally.stuur(&gesprek::afstand_eerst_bevestigen(&gelezen.niet_bevestigd), &s, &|_| {});
                         }
                         for o in gelezen.bevestigd {
+                            echt = true;
+                            BEZIG.store(true, Ordering::SeqCst);
                             crate::extra::speel(crate::extra::Geluid::Begin);
                             toon(Wie::WhatsApp, &o);
                             spraak::zeg_zonder_log(&format!("{}{}", t("Opdracht via WhatsApp: ", "Request from WhatsApp: "), o));
@@ -302,8 +308,10 @@ fn werker(rx: mpsc::Receiver<Taak>) {
                 }
             }
         }
-        BEZIG.store(false, Ordering::SeqCst);
-        venster::op_ui(|| venster::zet_tekst(h(&STATUS), &klaar_tekst()));
+        if echt {
+            BEZIG.store(false, Ordering::SeqCst);
+            venster::op_ui(|| venster::zet_tekst(h(&STATUS), &klaar_tekst()));
+        }
     }
 }
 

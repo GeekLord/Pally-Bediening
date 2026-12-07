@@ -24,3 +24,5 @@ Version 0.0.0.1 (December 2026), test version
 - Emergency stop Ctrl+Alt+Escape: stops everything at once, also Claude and requests through WhatsApp.
 - If a request through WhatsApp or a planned request fails, Pally tells you in WhatsApp, with the reason.
 - A tour at the first start (also in the Help menu).
+- Installing is simpler: choose the language, press Enter, and the program starts by itself. Shortcuts on the desktop and in the Start menu are always made.
+- Smoother: you can type a question while the program checks WhatsApp, and the status line is no longer read again and again.

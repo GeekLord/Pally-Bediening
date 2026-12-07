@@ -887,8 +887,13 @@ pub fn tekst(c: HWND) -> String {
 }
 
 pub fn zet_tekst(c: HWND, t: &str) {
+    let nieuw = t.replace("\r\n", "\n").replace('\n', "\r\n");
+    // Zelfde tekst: niets doen (anders leest de schermlezer een statusregel steeds opnieuw voor).
+    if tekst(c) == nieuw {
+        return;
+    }
     unsafe {
-        let _ = SetWindowTextW(c, &HSTRING::from(t.replace("\r\n", "\n").replace('\n', "\r\n")));
+        let _ = SetWindowTextW(c, &HSTRING::from(nieuw));
     }
 }
 
