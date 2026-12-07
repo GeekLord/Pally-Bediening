@@ -22,7 +22,8 @@ DisableWelcomePage=yes
 DisableDirPage=yes
 DisableReadyPage=yes
 DisableReadyMemo=yes
-; Jaaps wens (7 dec 2026): zo min mogelijk drukken. Geen vakjes, geen klaar-scherm: taal kiezen, Enter, en het programma start vanzelf.
+; Jaaps wens (7 dec 2026): zo min mogelijk drukken. Alle keuzes op één scherm (vakjes), focus meteen op Installeren,
+; geen klaar-scherm (daar zei JAWS "2 van 2" bij één vakje). Starten na het installeren is ook een vakje.
 DisableFinishedPage=yes
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
@@ -49,6 +50,18 @@ Name: "en"; MessagesFile: "compiler:Default.isl"
 [CustomMessages]
 nl.Handleiding=Handleiding
 en.Handleiding=Manual
+nl.Bureaublad=Een snelkoppeling op het bureaublad zetten
+en.Bureaublad=Put a shortcut on the desktop
+nl.StartMenu=Een snelkoppeling in het Startmenu zetten
+en.StartMenu=Put a shortcut in the Start menu
+nl.NuStarten=Pally Bediening starten na het installeren
+en.NuStarten=Start Pally Bediening after installing
+
+[Tasks]
+; Zonder kopje erboven: dan leest de schermlezer elk vakje gewoon voor. Alle drie staan standaard aan.
+Name: "bureaublad"; Description: "{cm:Bureaublad}"
+Name: "startmenu"; Description: "{cm:StartMenu}"
+Name: "starten"; Description: "{cm:NuStarten}"
 
 [InstallDelete]
 Type: files; Name: "{app}\PallyBediening.exe"
@@ -67,15 +80,23 @@ Type: filesandordirs; Name: "{app}"
 Source: "..\installatiemap\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{group}\Pally Bediening"; Filename: "{app}\PallyBediening.exe"
-Name: "{group}\{cm:Handleiding}"; Filename: "{app}\{code:HandleidingNaam}"
-Name: "{group}\{cm:UninstallProgram,Pally Bediening}"; Filename: "{uninstallexe}"
-Name: "{userdesktop}\Pally Bediening"; Filename: "{app}\PallyBediening.exe"
+Name: "{group}\Pally Bediening"; Filename: "{app}\PallyBediening.exe"; Tasks: startmenu
+Name: "{group}\{cm:Handleiding}"; Filename: "{app}\{code:HandleidingNaam}"; Tasks: startmenu
+Name: "{group}\{cm:UninstallProgram,Pally Bediening}"; Filename: "{uninstallexe}"; Tasks: startmenu
+Name: "{userdesktop}\Pally Bediening"; Filename: "{app}\PallyBediening.exe"; Tasks: bureaublad
 
 [Run]
-Filename: "{app}\PallyBediening.exe"; Flags: nowait skipifsilent; BeforeInstall: SchrijfTaal
+Filename: "{app}\PallyBediening.exe"; Flags: nowait skipifsilent; Tasks: starten; BeforeInstall: SchrijfTaal
 
 [Code]
+// De focus meteen op Installeren; de vakjes bereik je met Shift+Tab.
+// Alleen als de knop zichtbaar en bruikbaar is (anders: "Cannot focus a disabled or invisible window").
+procedure CurPageChanged(CurPageID: Integer);
+begin
+  if (CurPageID = wpSelectTasks) and WizardForm.NextButton.Visible and WizardForm.NextButton.Enabled then
+    WizardForm.ActiveControl := WizardForm.NextButton;
+end;
+
 function HandleidingNaam(Param: String): String;
 begin
   if ActiveLanguage = 'en' then Result := 'Manual-English.txt' else Result := 'Handleiding.txt';

@@ -24,5 +24,5 @@ Versie 0.0.0.1 (december 2026), testversie
 - Noodknop Ctrl+Alt+Escape: stopt alles meteen, ook Claude en opdrachten via WhatsApp.
 - Mislukt een opdracht via WhatsApp of een geplande opdracht, dan laat Pally je dat in WhatsApp weten, met de reden.
 - Rondleiding bij de eerste start (ook in het menu Help).
-- Installeren is eenvoudiger: taal kiezen, Enter, en het programma start vanzelf. Snelkoppelingen op het bureaublad en in het Startmenu komen er altijd.
+- Installeren is eenvoudiger: alle keuzes (bureaublad, Startmenu, starten na het installeren) staan als vakjes op één scherm, de focus staat meteen op Installeren, en er is geen klaar-scherm meer.
 - Soepeler: je kunt een vraag typen terwijl het programma naar WhatsApp kijkt, en de statusregel wordt niet meer steeds opnieuw voorgelezen.
