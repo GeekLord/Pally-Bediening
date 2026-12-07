@@ -20,6 +20,8 @@ Voor iedereen (niet alleen Jaap). Werkt met JAWS, NVDA en Verteller, helemaal me
   Werkwijze: push -> bouwronde zet `PallyBediening.exe` (niet ondertekend) op `exe-builds`; die exe ondertekenen met osslsigncode,
   terugzetten op `exe-builds`, dan Run workflow met `inpakken: true` (bouwt niets, controleert de vingerafdruk, maakt de installer);
   daarna de installer ook ondertekenen en op `exe-builds` zetten.
+  Downloadlinks van Dropbox (*.dl.dropboxusercontent.com) zijn in de cloud geblokkeerd. Jaap (7 dec 2026): de sleutel mag
+  dan met de Dropbox-tool `fetch` worden gelezen, in de scratchpad gezet, en meteen na het ondertekenen weer weggegooid.
 
 ## Bouwen en testen
 
