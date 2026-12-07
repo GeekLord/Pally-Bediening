@@ -45,6 +45,8 @@ Just ask, for example:
 - Put the jingle after the song (paste at the end), or mix the background music 12 dB softer under your voice from 0.5 seconds.
 - Mix all files in the folder Broadcast one after another: the songs with a 3 second crossfade, the jingles simply in between.
   The program does this step by step (open, copy, crossfade or paste). Listen to it afterwards: mixing is precise work.
+- Mixing with Control M always happens at the finish marker (the cursor, or the end of the selection): the start of what you mix in
+  lands exactly there, never at the start of the big file. If you want the start marker instead, say so.
 - What is in the window I was just in?
 - Read the text on the screen aloud (also in pictures and programs that give nothing to the screen reader).
 - Put the file report.docx on my USB stick.

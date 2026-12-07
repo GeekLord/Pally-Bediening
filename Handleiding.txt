@@ -45,6 +45,8 @@ Vraag het gewoon, bijvoorbeeld:
 - Zet de jingle achter het nummer (plakken aan het eind), of mix de achtergrondmuziek 12 dB zachter onder je stem vanaf 0,5 seconde.
 - Mix alle bestanden uit de map Uitzending na elkaar: de liedjes met een overgang van 3 seconden, de jingles er gewoon tussen.
   Het programma doet dat stap voor stap (openen, kopiëren, overgang of plakken). Luister het daarna na: mixen is precies werk.
+- Mixen met Control M gebeurt altijd op de eindmarkering (de cursor, of het einde van de selectie): het begin van wat je erin mixt
+  valt precies op die plek, nooit aan het begin van het grote bestand. Wil je toch de beginmarkering, zeg dat er dan bij.
 - Wat staat er in het venster waar ik net was?
 - Lees de tekst op het scherm voor (ook in plaatjes en programma's die niets aan de schermlezer geven).
 - Zet het bestand verslag.docx op mijn USB-stick.

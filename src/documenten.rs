@@ -527,7 +527,7 @@ const GOLDWAVE_UITLEG: &str = "Operate GoldWave (audio editor), using its own ke
 \"save\" (Ctrl+S), \"save_as\" (\"path\": File > Save As, fills in the file name; the type follows the extension .wav .mp3 .flac ...), \
 \"save_selection_as\" (\"path\": Edit > Copy To, saves only the selection), \"keys\" (\"keys\": any other GoldWave shortcut), \
 MIXING (copy the other sound to the clipboard first with select_all + copy in its window): \
-\"mix\" (Ctrl+M: mixes the clipboard into the current sound at the start marker; \"at\": optional extra seconds after the start marker, precise to thousandths; \"volume_db\": optional, 0 = full, -6 = half, -12 for background music under a voice), \
+\"mix\" (Ctrl+M: mixes the clipboard into the current sound AT THE FINISH MARKER / cursor: 0.00 of the clipboard lands exactly on the finish marker, never at the start of the file; \"from\": \"start\" to use the start marker instead; \"at\": optional extra seconds after that point, precise to thousandths; \"volume_db\": optional, 0 = full, -6 = half, -12 for background music under a voice), \
 \"crossfade\" (Ctrl+D: crossfades the clipboard with the selection, use select_all first to put the next song after the whole sound; \"duration\": seconds of overlap), \
 \"paste_begin\" (Ctrl+B), \"paste_end\" (Ctrl+E: put the clipboard after the end, for a jingle between songs), \"paste_finish\" (Ctrl+F), \"overwrite\" (Ctrl+K), \"replace\" (Ctrl+R), \
 \"insert_silence\" (\"duration\": seconds), \"fade_in\" / \"fade_out\" (on the selection; \"volume_db\": start or end volume, default -160 = silence), \
@@ -799,9 +799,49 @@ fn goldwave(g: &Gegevens) -> Uitkomst {
                 "change_volume" => vec![(&["Volume (dB)", "Volume"][..], getal("volume_db", None))],
                 _ => vec![(&["Maximum (dB)", "Maximum"][..], getal("volume_db", Some(-1.0)))],
             };
+            // Mixen: standaard op de eindmarkering (Jaap, 7 dec 2026). Eerst de beginmarkering daarheen zetten,
+            // dan begint de mix daar, wat GoldWave ook met "Time where mix will begin" doet (relatief of absoluut).
+            let mut velden = velden;
+            let mut plek = String::new();
+            if doe == "mix" && g.s("from").to_lowercase() != "start" {
+                voer_uit(h, toetsen.get("select").map(|s| s.as_str()).unwrap_or("shift+e"))?;
+                let d = wacht_op_dialoog(h).ok_or("The Set Selection window did not open, so the mix was not done (it would land in the wrong place). Use read_window.")?;
+                let eind = crate::uia::lees_veld(d, &["Finish", "End", "Einde", "Eind"]);
+                let Some(eind) = eind else {
+                    computer::druk_combinatie(&[0x1B]);
+                    return Err("Could not read the finish marker in GoldWave, so the mix was NOT done (it would land at the start). Tell the user; use read_window.".into());
+                };
+                let eind_t = gw_tijd(&eind)?;
+                if crate::uia::vul_veld(d, &["Start", "Begin", "Starten"], &eind_t).is_err() {
+                    computer::druk_combinatie(&[0x1B]);
+                    return Err("Could not move the start marker to the finish marker, so the mix was NOT done. Tell the user.".into());
+                }
+                computer::zet_voor(d);
+                computer::druk_combinatie(&[0x0D]);
+                std::thread::sleep(Duration::from_millis(600));
+                if voorop() != h {
+                    return Err(format!("GoldWave did not accept the start marker at {} (a window is open: {}). The mix was NOT done. Use read_window.", eind_t, computer::titel(voorop())));
+                }
+                plek = format!(" The mix starts at the finish marker ({}).", eind_t);
+            }
             let k = toetsen.get(doe.as_str()).cloned().unwrap_or_default();
             voer_uit(h, &k)?;
-            let d = wacht_op_dialoog(h).ok_or("The GoldWave window for this did not open. Is something selected, and is there something on the clipboard? Use read_window.")?;
+            let d = wacht_op_dialoog(h).ok_or(
+                "The GoldWave window for this did not open. Is something selected, and is there something on the clipboard? Use read_window.",
+            )?;
+            if doe == "mix" {
+                // "at" komt bovenop wat GoldWave al invult (de plek van de beginmarkering of 0).
+                if let Some(extra) = g.f("at") {
+                    let namen: &[&str] = &["Time where mix will begin", "Time", "Tijd"];
+                    let nu = crate::uia::lees_veld(d, namen).and_then(|w| gw_tijd(&w).ok()).map(|t| {
+                        t.split(':').fold(0.0f64, |a, x| a * 60.0 + x.parse::<f64>().unwrap_or(0.0))
+                    }).unwrap_or(0.0);
+                    let v = format!("{:.3}", nu + extra);
+                    velden[0].1 = Some(v.trim_end_matches('0').trim_end_matches('.').to_string());
+                } else {
+                    velden[0].1 = None;
+                }
+            }
             let mut niet = vec![];
             for (namen, waarde) in &velden {
                 if let Some(w) = waarde {
@@ -817,7 +857,7 @@ fn goldwave(g: &Gegevens) -> Uitkomst {
             computer::druk_combinatie(&[0x0D]);
             std::thread::sleep(Duration::from_millis(800));
             let nu = voorop();
-            let mut r = format!("Done in GoldWave: {}.", doe);
+            let mut r = format!("Done in GoldWave: {}.{}", doe, plek);
             if nu != h {
                 r.push_str(&format!(" A window is open now ({}): use read_window, GoldWave may ask something.", computer::titel(nu)));
             }

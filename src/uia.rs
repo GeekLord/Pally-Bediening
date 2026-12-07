@@ -344,6 +344,26 @@ pub fn vul_in(g: &Gegevens) -> Uitkomst {
     Ok(format!("Typed into \"{}\".", n))
 }
 
+/// De waarde van een veld lezen op naam (bijvoorbeeld de eindmarkering in GoldWave).
+pub fn lees_veld(h: HWND, namen: &[&str]) -> Option<String> {
+    for n in namen {
+        let hv = h.0 as isize;
+        let naam_z = n.to_string();
+        let r = met_limiet(10, "Reading", move |st| unsafe {
+            let h = HWND(hv as _);
+            let e = vind_onderdeel(st, 0, &naam_z, h, true)?;
+            let p = patroon::<IUIAutomationValuePattern>(&e, UIA_ValuePatternId).ok_or("no value")?;
+            p.CurrentValue().map(|b| b.to_string()).map_err(|e| e.to_string())
+        });
+        if let Ok(w) = r {
+            if !w.trim().is_empty() {
+                return Some(w.trim().to_string());
+            }
+        }
+    }
+    None
+}
+
 /// Een veld in een venster invullen op naam (voor GoldWave en dialoogvensters). Probeert de namen op volgorde.
 pub fn vul_veld(h: HWND, namen: &[&str], tekst: &str) -> Result<String, String> {
     let mut laatste = String::new();

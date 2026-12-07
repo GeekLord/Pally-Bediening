@@ -7,6 +7,7 @@ Version 0.0.0.1 (December 2026), test version
 - Word, Excel, PDF, text and RTF: create, read, write and save.
 - GoldWave: new, record, stop, open, select to the thousandth of a second, copy, paste into a new file, save under a name, and all effects through the menu.
 - GoldWave mixing: mix with Control M (at a time and volume), crossfade, paste at the beginning or end, insert silence, fade in and fade out, volume, normalize, cue points and merging files. Also a whole folder of songs and jingles in a row.
+- GoldWave: mixing with Control M lands at the finish marker (the cursor), not at the start of the file. If that fails, the program mixes nothing and says why.
 - Everything from Desktop Commander: processes, editing files, searching in files.
 - Through WhatsApp: Pally first repeats what it understood; only after your yes does your computer do it.
 - Start with Windows as administrator.
