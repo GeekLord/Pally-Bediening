@@ -1,0 +1,607 @@
+﻿//! De koppeling met Pally.
+//! [P01] Pally (pally.com) is een persoonlijke assistent van Pally Technologies, Inc.
+//! Dit programma praat zelf met Pally, zonder Claude of ChatGPT ertussen:
+//! - Inloggen: OAuth 2.1 met eigen aanmelding (dynamic client registration) en PKCE.
+//!   De browser (Firefox) komt terug op 127.0.0.1 (een vrije poort), daar luistert het programma even.
+//! - Praten: de MCP-server van Pally (https://agent.pally.com/mcp, Streamable HTTP),
+//!   met de tools message_pally (vraag sturen) en check_pally (antwoord ophalen als Pally nog bezig was).
+//! - De sleutel staat versleuteld met Windows (DPAPI, alleen voor deze gebruiker) in pally.dat.
+//! Pally zet achter een antwoord soms een Engels briefje voor AI-programma's ("Relay note"): dat gaat eruit.
+
+use crate::basis::{self, t};
+use base64::Engine;
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use std::io::{Read, Write};
+use std::net::{TcpListener, TcpStream};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, OnceLock};
+use std::time::{Duration, Instant};
+
+const BASIS: &str = "https://agent.pally.com";
+const MCP: &str = "https://agent.pally.com/mcp";
+const PROTOCOL: &str = "2025-06-18";
+
+/// Iets waar je een bericht naartoe stuurt en een antwoord van terugkrijgt: Pally zelf, of de proef-Pally.
+pub trait Bron: Send + Sync {
+    /// Stuurt een bericht en wacht op het antwoord. None = gestopt.
+    fn stuur(&self, tekst: &str, stop: &AtomicBool, bezig: &dyn Fn(&str)) -> Result<Option<String>, String>;
+}
+
+/// Jaaps wens: duidelijk zeggen dat Pally van andere makers is.
+pub fn verklaring() -> String {
+    t(
+        "Let op: Pally is gemaakt door Pally Technologies, niet door de maker van Pally Bediening. Dit programma geeft je vragen alleen door, en doet op je computer wat Pally vraagt. \
+De maker van Pally Bediening is niet verantwoordelijk voor de antwoorden van Pally of voor wat Pally voor je doet. \
+Je vragen, en wat Pally op je computer leest, gaan naar Pally, op internet. Controleer belangrijke dingen zelf. Meer staat in de privacyverklaring, in het menu Help.",
+        "Please note: Pally is made by Pally Technologies, not by the maker of Pally Bediening. This program only passes on your questions, and does on your computer what Pally asks. \
+The maker of Pally Bediening is not responsible for Pally's answers or for what Pally does for you. \
+Your questions, and what Pally reads on your computer, go to Pally, over the internet. Check important things yourself. More in the privacy statement, in the Help menu.",
+    )
+}
+
+#[derive(Serialize, Deserialize, Clone, Default)]
+struct Koppeling {
+    client_id: String,
+    redirect_uri: String,
+    access_token: String,
+    refresh_token: String,
+    /// Unix-tijd in seconden
+    verloopt: i64,
+}
+
+fn pad() -> std::path::PathBuf {
+    basis::eigen_map().join("pally.dat")
+}
+
+pub fn gekoppeld() -> bool {
+    pad().exists()
+}
+
+fn laad() -> Option<Koppeling> {
+    let b = std::fs::read(pad()).ok()?;
+    let b = basis::ontsleutel(&b)?;
+    serde_json::from_slice(&b).ok()
+}
+
+fn bewaar(k: &Koppeling) {
+    let s = serde_json::to_vec(k).unwrap_or_default();
+    if let Some(v) = basis::versleutel(&s) {
+        if let Err(e) = basis::veilig_schrijven(&pad(), &v) {
+            basis::fout("sleutel van Pally bewaren", e);
+        }
+    }
+}
+
+/// [P05] Voor de service: de koppeling als tekst (gaat alleen door de beveiligde pijp, nooit in het logboek).
+pub fn als_tekst() -> Option<String> {
+    laad().and_then(|k| serde_json::to_string(&k).ok())
+}
+
+/// De koppeling van de andere kant (service of programma) overnemen, als die nieuwer is.
+pub fn neem_over(tekst: &str) -> bool {
+    let Ok(nieuw) = serde_json::from_str::<Koppeling>(tekst) else { return false };
+    if nieuw.refresh_token.is_empty() && nieuw.access_token.is_empty() {
+        return false;
+    }
+    let nu_k = laad();
+    let anders = nu_k.as_ref().map(|k| k.refresh_token != nieuw.refresh_token || k.access_token != nieuw.access_token).unwrap_or(true);
+    let nieuwer = nu_k.as_ref().map(|k| nieuw.verloopt >= k.verloopt).unwrap_or(true);
+    if anders && nieuwer {
+        bewaar(&nieuw);
+        *SESSIE.lock().unwrap() = None;
+        return true;
+    }
+    false
+}
+
+pub fn ontkoppel() {
+    let _ = std::fs::remove_file(pad());
+    let _ = std::fs::remove_file(pad().with_extension("vorige"));
+    *SESSIE.lock().unwrap() = None;
+    basis::schrijf("Ontkoppeld van Pally.");
+}
+
+fn nu() -> i64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
+}
+
+// ---------------------------------------------------------------- internet
+
+/// De verbinding met internet (ureq met rustls en ring; de proxy van Windows wordt gevolgd).
+pub fn agent() -> &'static ureq::Agent {
+    static A: OnceLock<ureq::Agent> = OnceLock::new();
+    A.get_or_init(|| {
+        let tls = ureq::tls::TlsConfig::builder()
+            .provider(ureq::tls::TlsProvider::Rustls)
+            .unversioned_rustls_crypto_provider(Arc::new(rustls::crypto::ring::default_provider()))
+            .build();
+        ureq::Agent::config_builder()
+            .tls_config(tls)
+            .http_status_as_error(false)
+            .timeout_global(Some(Duration::from_secs(180)))
+            .user_agent(format!("PallyBediening/{}", basis::VERSIE))
+            .build()
+            .new_agent()
+    })
+}
+
+fn geen_internet(e: impl std::fmt::Display) -> String {
+    basis::fout("internet", &e);
+    t("Pally is niet bereikbaar. Werkt je internet?", "Pally can't be reached. Is your internet working?")
+}
+
+fn post(adres: &str, inhoud: &str, soort: &str) -> Result<String, String> {
+    let mut r = agent().post(adres).header("Content-Type", soort).header("Accept", "application/json").send(inhoud).map_err(geen_internet)?;
+    let code = r.status().as_u16();
+    let tekst = r.body_mut().read_to_string().unwrap_or_default();
+    if code >= 300 {
+        return Err(format!("{} ({}). {}", t("Pally gaf een fout", "Pally gave an error"), code, basis::kort(&tekst, 200)));
+    }
+    Ok(tekst)
+}
+
+fn url_enc(s: &str) -> String {
+    let mut uit = String::new();
+    for b in s.bytes() {
+        match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => uit.push(b as char),
+            _ => uit.push_str(&format!("%{:02X}", b)),
+        }
+    }
+    uit
+}
+
+fn url_dec(s: &str) -> String {
+    let b = s.as_bytes();
+    let mut uit = Vec::new();
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'%' && i + 2 < b.len() {
+            if let Ok(v) = u8::from_str_radix(&s[i + 1..i + 3], 16) {
+                uit.push(v);
+                i += 3;
+                continue;
+            }
+        }
+        uit.push(if b[i] == b'+' { b' ' } else { b[i] });
+        i += 1;
+    }
+    String::from_utf8_lossy(&uit).into_owned()
+}
+
+fn b64url(b: &[u8]) -> String {
+    base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(b)
+}
+
+fn willekeurig(n: usize) -> String {
+    use ring::rand::SecureRandom;
+    let mut b = vec![0u8; n];
+    let _ = ring::rand::SystemRandom::new().fill(&mut b);
+    b64url(&b)
+}
+
+// ---------------------------------------------------------------- koppelen
+
+/// Koppelen: opent de browser (Firefox) en wacht tot Pally terugstuurt. Geeft een tekst voor de gebruiker.
+pub fn koppel(stop: &AtomicBool) -> Result<String, String> {
+    let luisteraar = TcpListener::bind("127.0.0.1:0").map_err(|e| e.to_string())?;
+    luisteraar.set_nonblocking(true).map_err(|e| e.to_string())?;
+    let poort = luisteraar.local_addr().map_err(|e| e.to_string())?.port();
+    let redirect = format!("http://127.0.0.1:{}/callback", poort);
+
+    // 1. Het programma meldt zich aan bij Pally
+    let aanmelding = json!({
+        "client_name": basis::NAAM,
+        "redirect_uris": [redirect],
+        "grant_types": ["authorization_code", "refresh_token"],
+        "response_types": ["code"],
+        "token_endpoint_auth_method": "none",
+        "scope": "mcp"
+    });
+    let antw = post(&format!("{}/mcp/oauth/register", BASIS), &aanmelding.to_string(), "application/json")?;
+    let v: Value = serde_json::from_str(&antw).map_err(|e| e.to_string())?;
+    let client_id = v["client_id"].as_str().ok_or_else(|| t("Pally gaf geen aanmelding terug.", "Pally didn't return a registration."))?.to_string();
+
+    // 2. De browser openen
+    let verifier = willekeurig(32);
+    let challenge = b64url(ring::digest::digest(&ring::digest::SHA256, verifier.as_bytes()).as_ref());
+    let staat = willekeurig(16);
+    let url = format!(
+        "{}/mcp/oauth/authorize?response_type=code&client_id={}&redirect_uri={}&code_challenge={}&code_challenge_method=S256&scope=mcp&state={}&resource={}",
+        BASIS,
+        url_enc(&client_id),
+        url_enc(&redirect),
+        challenge,
+        staat,
+        url_enc(MCP)
+    );
+    crate::computer::open_website(&url)?;
+
+    // 3. Wachten tot de browser terugkomt (hoogstens 15 minuten)
+    let grens = Instant::now() + Duration::from_secs(15 * 60);
+    let code = loop {
+        if stop.load(Ordering::SeqCst) {
+            return Err(t("Gestopt met koppelen.", "Linking stopped."));
+        }
+        if Instant::now() > grens {
+            return Err(t("Het duurde langer dan 15 minuten. Kies nog een keer Koppelen.", "It took longer than 15 minutes. Choose Link again."));
+        }
+        let (mut s, _) = match luisteraar.accept() {
+            Ok(x) => x,
+            Err(_) => {
+                std::thread::sleep(Duration::from_millis(200));
+                continue;
+            }
+        };
+        let _ = s.set_nonblocking(false);
+        let _ = s.set_read_timeout(Some(Duration::from_secs(10)));
+        let Some(p) = lees_verzoek(&mut s) else {
+            pagina(&mut s, 404, &t("Niet gevonden", "Not found"), "");
+            continue;
+        };
+        let get = |k: &str| p.iter().find(|(a, _)| a == k).map(|(_, b)| b.clone());
+        if get("error").is_some_and(|f| !f.is_empty()) {
+            pagina(&mut s, 200, &t("Koppelen is niet gelukt", "Linking didn't work"), &t("Pally gaf geen toestemming. Ga terug naar Pally Bediening.", "Pally didn't give permission. Go back to Pally Bediening."));
+            return Err(t("Pally gaf geen toestemming.", "Pally didn't give permission."));
+        }
+        match (get("state"), get("code")) {
+            (Some(st), Some(c)) if st == staat => {
+                pagina(
+                    &mut s,
+                    200,
+                    &t("Gekoppeld met Pally", "Linked to Pally"),
+                    &(t("Het is gelukt. Je kunt dit tabblad sluiten en teruggaan naar Pally Bediening. ", "It worked. You can close this tab and go back to Pally Bediening. ") + &verklaring()),
+                );
+                break c;
+            }
+            _ => pagina(&mut s, 400, &t("Onbekend verzoek", "Unknown request"), ""),
+        }
+    };
+
+    // 4. De code inwisselen voor de sleutel
+    let mut k = Koppeling { client_id: client_id.clone(), redirect_uri: redirect.clone(), ..Default::default() };
+    haal_sleutel(
+        &format!(
+            "grant_type=authorization_code&code={}&redirect_uri={}&client_id={}&code_verifier={}&resource={}",
+            url_enc(&code),
+            url_enc(&redirect),
+            url_enc(&client_id),
+            verifier,
+            url_enc(MCP)
+        ),
+        &mut k,
+    )?;
+    *SESSIE.lock().unwrap() = None;
+    basis::schrijf("Gekoppeld met Pally.");
+    Ok(t(
+        "Gelukt: Pally Bediening is gekoppeld met Pally. Typ je vraag in het vak Bericht aan Pally en druk op Enter.",
+        "Done: Pally Bediening is linked to Pally. Type your question in the Message to Pally box and press Enter.",
+    ))
+}
+
+fn lees_verzoek(s: &mut TcpStream) -> Option<Vec<(String, String)>> {
+    let mut buf = Vec::new();
+    let mut stuk = [0u8; 4096];
+    while !buf.windows(4).any(|w| w == b"\r\n\r\n") && buf.len() < 65536 {
+        match s.read(&mut stuk) {
+            Ok(0) | Err(_) => break,
+            Ok(n) => buf.extend_from_slice(&stuk[..n]),
+        }
+    }
+    let tekst = String::from_utf8_lossy(&buf);
+    let eerste = tekst.lines().next()?;
+    let pad = eerste.split(' ').nth(1)?;
+    if !pad.starts_with("/callback") {
+        return None;
+    }
+    let mut uit = vec![];
+    if let Some((_, q)) = pad.split_once('?') {
+        for paar in q.split('&') {
+            if let Some((a, b)) = paar.split_once('=') {
+                uit.push((url_dec(a), url_dec(b)));
+            }
+        }
+    }
+    Some(uit)
+}
+
+fn html(s: &str) -> String {
+    s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
+}
+
+/// Een eenvoudige, toegankelijke pagina voor de browser (met taal, titel, kop en hoofdgebied).
+fn pagina(s: &mut TcpStream, status: u16, kop: &str, tekst: &str) {
+    let lijf = format!(
+        "<!DOCTYPE html><html lang=\"{}\"><head><meta charset=\"utf-8\"><title>{} - Pally Bediening</title>\
+<style>body{{font:1.25rem/1.6 'Segoe UI',sans-serif;background:#f4f1ea;color:#1f2328;margin:3rem}}main{{max-width:40rem}}h1{{color:#1e5e4e}}</style>\
+</head><body><main><h1>{}</h1>{}</main></body></html>",
+        basis::taalcode(),
+        html(kop),
+        html(kop),
+        if tekst.is_empty() { String::new() } else { format!("<p>{}</p>", html(tekst)) }
+    );
+    let kopregels = format!("HTTP/1.1 {} OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", status, lijf.len());
+    let _ = s.write_all(kopregels.as_bytes());
+    let _ = s.write_all(lijf.as_bytes());
+    let _ = s.flush();
+}
+
+fn haal_sleutel(formulier: &str, k: &mut Koppeling) -> Result<(), String> {
+    let antw = post(&format!("{}/mcp/oauth/token", BASIS), formulier, "application/x-www-form-urlencoded")?;
+    let d: Value = serde_json::from_str(&antw).map_err(|e| e.to_string())?;
+    k.access_token = d["access_token"].as_str().ok_or_else(|| t("Pally gaf geen sleutel terug.", "Pally didn't return a key."))?.to_string();
+    if let Some(r) = d["refresh_token"].as_str() {
+        k.refresh_token = r.to_string();
+    }
+    let sec = d["expires_in"].as_i64().unwrap_or(3600);
+    k.verloopt = nu() + sec - 60;
+    bewaar(k);
+    Ok(())
+}
+
+fn vernieuw(k: &mut Koppeling) -> bool {
+    if k.refresh_token.is_empty() {
+        return false;
+    }
+    let f = format!("grant_type=refresh_token&refresh_token={}&client_id={}&resource={}", url_enc(&k.refresh_token), url_enc(&k.client_id), url_enc(MCP));
+    match haal_sleutel(&f, k) {
+        Ok(()) => true,
+        Err(e) => {
+            basis::fout("sleutel van Pally vernieuwen", e);
+            false
+        }
+    }
+}
+
+// ---------------------------------------------------------------- MCP
+
+static SESSIE: Mutex<Option<String>> = Mutex::new(None);
+static VOLG: AtomicU64 = AtomicU64::new(0);
+
+enum McpFout {
+    GeenToegang,
+    SessieWeg,
+    Anders(String),
+}
+
+/// Uit een event-stream: alle data-blokken, elk op een eigen regel.
+fn uit_stroom(tekst: &str) -> Vec<String> {
+    let mut uit = vec![];
+    let mut data = String::new();
+    for regel in tekst.replace('\r', "").split('\n') {
+        if let Some(d) = regel.strip_prefix("data:") {
+            data.push_str(d.trim_start());
+        } else if regel.is_empty() && !data.is_empty() {
+            uit.push(std::mem::take(&mut data));
+        }
+    }
+    if !data.is_empty() {
+        uit.push(data);
+    }
+    uit
+}
+
+fn post_mcp(k: &Koppeling, inhoud: &str) -> Result<Vec<String>, McpFout> {
+    let sessie = SESSIE.lock().unwrap().clone();
+    let mut req = agent()
+        .post(MCP)
+        .header("Content-Type", "application/json")
+        .header("Accept", "application/json, text/event-stream")
+        .header("Authorization", &format!("Bearer {}", k.access_token))
+        .header("MCP-Protocol-Version", PROTOCOL);
+    if let Some(s) = &sessie {
+        req = req.header("Mcp-Session-Id", s);
+    }
+    let mut r = req.send(inhoud).map_err(|e| McpFout::Anders(geen_internet(e)))?;
+    let code = r.status().as_u16();
+    if code == 401 {
+        return Err(McpFout::GeenToegang);
+    }
+    if code == 404 && sessie.is_some() {
+        return Err(McpFout::SessieWeg);
+    }
+    if let Some(s) = r.headers().get("mcp-session-id").and_then(|v| v.to_str().ok()) {
+        *SESSIE.lock().unwrap() = Some(s.to_string());
+    }
+    let soort = r.headers().get("content-type").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let tekst = r.body_mut().with_config().limit(50 * 1024 * 1024).read_to_string().unwrap_or_default();
+    if code >= 300 {
+        return Err(McpFout::Anders(format!("{} ({}).", t("Pally gaf een fout", "Pally gave an error"), code)));
+    }
+    if soort.starts_with("text/event-stream") {
+        Ok(uit_stroom(&tekst))
+    } else {
+        Ok(vec![tekst])
+    }
+}
+
+fn verzoek(k: &mut Koppeling, methode: &str, params: Option<Value>, melding: bool, opnieuw: bool) -> Result<Value, McpFout> {
+    if nu() > k.verloopt {
+        vernieuw(k);
+    }
+    let mut inhoud = json!({"jsonrpc": "2.0", "method": methode});
+    if let Some(p) = &params {
+        inhoud["params"] = p.clone();
+    }
+    let id = VOLG.fetch_add(1, Ordering::SeqCst) + 1;
+    if !melding {
+        inhoud["id"] = json!(id);
+    }
+    let stukken = match post_mcp(k, &inhoud.to_string()) {
+        Ok(s) => s,
+        Err(McpFout::GeenToegang) if opnieuw && vernieuw(k) => return verzoek(k, methode, params, melding, false),
+        Err(McpFout::SessieWeg) if opnieuw => {
+            *SESSIE.lock().unwrap() = None;
+            begin(k)?;
+            return verzoek(k, methode, params, melding, false);
+        }
+        Err(McpFout::SessieWeg) => return Err(McpFout::Anders(t("Pally gaf een fout (sessie verlopen).", "Pally gave an error (session expired)."))),
+        Err(e) => return Err(e),
+    };
+    if melding {
+        return Ok(Value::Null);
+    }
+    for stuk in stukken {
+        let Ok(d) = serde_json::from_str::<Value>(stuk.trim()) else { continue };
+        if d["id"].as_u64() != Some(id) {
+            continue;
+        }
+        if !d["error"].is_null() {
+            return Err(McpFout::Anders(format!("{}{}", t("Pally gaf een fout: ", "Pally gave an error: "), d["error"]["message"].as_str().unwrap_or(""))));
+        }
+        return Ok(d["result"].clone());
+    }
+    Err(McpFout::Anders(t("Pally gaf een antwoord dat ik niet begrijp.", "Pally gave an answer I don't understand.")))
+}
+
+fn begin(k: &mut Koppeling) -> Result<(), McpFout> {
+    let p = json!({
+        "protocolVersion": PROTOCOL,
+        "capabilities": {},
+        "clientInfo": {"name": basis::NAAM, "version": basis::VERSIE}
+    });
+    verzoek(k, "initialize", Some(p), false, true)?;
+    verzoek(k, "notifications/initialized", None, true, true)?;
+    Ok(())
+}
+
+pub struct Antwoord {
+    pub klaar: bool,
+    pub turn_id: Option<String>,
+    pub tekst: String,
+}
+
+fn tool(k: &mut Koppeling, naam: &str, args: Value) -> Result<Antwoord, McpFout> {
+    if SESSIE.lock().unwrap().is_none() {
+        begin(k)?;
+    }
+    let r = verzoek(k, "tools/call", Some(json!({"name": naam, "arguments": args})), false, true)?;
+    let mut tekst = String::new();
+    if let Some(a) = r["content"].as_array() {
+        for item in a {
+            if let Some(s) = item["text"].as_str() {
+                tekst.push_str(s);
+            }
+        }
+    }
+    if r["isError"].as_bool() == Some(true) {
+        return Err(McpFout::Anders(format!("{}{}", t("Pally gaf een fout: ", "Pally gave an error: "), zonder_briefje(&tekst))));
+    }
+    Ok(lees_antwoord(r.get("structuredContent"), &tekst))
+}
+
+/// Pally geeft het antwoord op drie manieren (4 dec 2026 gezien in Maatje):
+/// 1. als gestructureerde gegevens (structuredContent) met status, turn_id en reply;
+/// 2. als JSON-tekst met dezelfde velden;
+/// 3. als gewone tekst, bijvoorbeeld "Pally is still working. Call check_pally with turn_id <id>."
+pub fn lees_antwoord(gestructureerd: Option<&Value>, tekst: &str) -> Antwoord {
+    let mut pj = gestructureerd.filter(|v| !v["status"].is_null()).cloned();
+    if pj.is_none() {
+        pj = serde_json::from_str::<Value>(tekst).ok().filter(|v| !v["status"].is_null());
+    }
+    let Some(pj) = pj else {
+        static BEZIG: OnceLock<regex::Regex> = OnceLock::new();
+        let re = BEZIG.get_or_init(|| regex::Regex::new(r"(?is)still\s+working.*?turn_id\W+([A-Za-z0-9_\-]+)").unwrap());
+        if let Some(m) = re.captures(tekst) {
+            return Antwoord { klaar: false, turn_id: Some(m[1].to_string()), tekst: String::new() };
+        }
+        return Antwoord { klaar: true, turn_id: None, tekst: zonder_briefje(tekst) };
+    };
+    let status = match &pj["status"] {
+        Value::String(s) => s.clone(),
+        v => v.to_string(),
+    };
+    let mut tb = String::new();
+    if let Some(r) = pj["reply"].as_str() {
+        tb.push_str(r);
+    }
+    let mut eerste = true;
+    if let Some(a) = pj["other_messages"].as_array() {
+        for m in a {
+            let s = match m {
+                Value::String(s) => Some(s.clone()),
+                Value::Object(_) => m["text"].as_str().or(m["reply"].as_str()).map(|s| s.to_string()),
+                _ => None,
+            };
+            let Some(s) = s.filter(|s| !s.trim().is_empty()) else { continue };
+            if eerste {
+                tb.push_str(&t("\n\nAndere berichten van Pally:", "\n\nOther messages from Pally:"));
+                eerste = false;
+            }
+            tb.push_str("\n- ");
+            tb.push_str(&s);
+        }
+    }
+    Antwoord { klaar: status != "working", turn_id: pj["turn_id"].as_str().map(|s| s.to_string()), tekst: zonder_briefje(&tb) }
+}
+
+/// Pally zet achter een antwoord soms een Engels briefje voor AI-programma's ("Relay note (not for display): ...").
+pub fn zonder_briefje(tekst: &str) -> String {
+    static RE: OnceLock<regex::Regex> = OnceLock::new();
+    // Zonder look-ahead (die kent de regex-crate niet): tot een lege regel, of tot het einde.
+    let re = RE.get_or_init(|| regex::Regex::new(r"(?is)\s*Relay note\s*\(not for display\):.*?(\r?\n[ \t]*\r?\n|\z)").unwrap());
+    re.replace_all(tekst, "\n\n").trim().to_string()
+}
+
+/// Pally zelf.
+pub struct Pally;
+
+impl Bron for Pally {
+    fn stuur(&self, tekst: &str, stop: &AtomicBool, bezig: &dyn Fn(&str)) -> Result<Option<String>, String> {
+        let Some(mut k) = laad() else {
+            return Err(t("Pally is nog niet gekoppeld. Kies in het menu Pally: Koppelen.", "Pally isn't linked yet. In the Pally menu, choose Link."));
+        };
+        let res = (|| -> Result<Option<String>, McpFout> {
+            let mut a = tool(&mut k, "message_pally", json!({"text": tekst}))?;
+            let begin = Instant::now();
+            let mut gemeld = false;
+            while !a.klaar {
+                let Some(id) = a.turn_id.clone() else { break };
+                for _ in 0..25 {
+                    if stop.load(Ordering::SeqCst) {
+                        return Ok(None);
+                    }
+                    std::thread::sleep(Duration::from_millis(200));
+                }
+                if !gemeld && begin.elapsed() > Duration::from_secs(20) {
+                    bezig(&t("Pally is nog bezig. Ik zeg het als het antwoord er is.", "Pally is still working on it. I'll tell you when the answer is in."));
+                    gemeld = true;
+                }
+                if begin.elapsed() > Duration::from_secs(600) {
+                    return Err(McpFout::Anders(t(
+                        "Pally heeft na 10 minuten nog geen antwoord. Misschien stuurt Pally het later in je Pally-chat.",
+                        "Pally still has no answer after 10 minutes. Pally may send it to your Pally chat later.",
+                    )));
+                }
+                a = tool(&mut k, "check_pally", json!({"turn_id": id}))?;
+            }
+            Ok(Some(a.tekst.trim().to_string()))
+        })();
+        match res {
+            Ok(x) => Ok(x),
+            Err(McpFout::GeenToegang) => {
+                ontkoppel();
+                Err(t("Pally geeft dit programma geen toegang meer. Kies in het menu Pally: Koppelen.", "Pally no longer gives this program access. In the Pally menu, choose Link."))
+            }
+            Err(McpFout::SessieWeg) => Err(t("Pally gaf een fout (sessie verlopen).", "Pally gave an error (session expired).")),
+            Err(McpFout::Anders(s)) => Err(s),
+        }
+    }
+}
+
+#[cfg(test)]
+mod proef {
+    use super::*;
+    #[test]
+    fn briefje() {
+        assert_eq!(zonder_briefje("Hallo.\n\nRelay note (not for display): pass it on.\n\nDoei"), "Hallo.\n\nDoei");
+        assert_eq!(zonder_briefje("Hallo. Relay note (not for display): x"), "Hallo.");
+        let a = lees_antwoord(None, "Pally is still working. Call check_pally with turn_id abc-12.");
+        assert!(!a.klaar);
+        assert_eq!(a.turn_id.as_deref(), Some("abc-12"));
+        let a = lees_antwoord(None, r#"{"status":"done","reply":"Hoi","other_messages":["x"]}"#);
+        assert!(a.klaar && a.tekst.starts_with("Hoi"));
+        assert_eq!(url_dec("a%20b+c"), "a b c");
+    }
+}
