@@ -1,0 +1,174 @@
+# Bouwt Pally Bediening (Rust) tot een Windows-.exe, test hem en maakt een installatieprogramma.
+# Gewone ronde (push): bouwen, zelftest, proefstart, toegankelijkheid, schermafbeelding, installatieprogramma (nog niet ondertekend).
+#   Alles komt op de tak exe-builds.
+# Ondertekenen gebeurt buiten GitHub (de geheime sleutel komt hier nooit): Claude ondertekent exe-builds/PallyBediening.exe
+#   en start daarna "Run workflow" met inpakken = true. Die ronde bouwt niets, controleert de handtekening en maakt het
+#   installatieprogramma met de ondertekende exe. Daarna ondertekent Claude ook het installatieprogramma.
+name: Pally Bediening maken
+
+on:
+  push:
+    branches-ignore:
+      - exe-builds
+    paths:
+      - 'src/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'build.rs'
+      - 'app.*'
+      - 'icons/**'
+      - 'installer/**'
+      - '*.txt'
+      - 'tools/**'
+      - '.github/workflows/build.yml'
+  workflow_dispatch:
+    inputs:
+      inpakken:
+        description: 'Alleen inpakken met de ondertekende exe van exe-builds'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: bouwen-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    env:
+      INPAKKEN: ${{ github.event.inputs.inpakken == 'true' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Versie
+        shell: powershell
+        run: |
+          $v = (Select-String -LiteralPath 'src\basis.rs' -Pattern 'pub const VERSIE: &str = "([0-9.]+)"').Matches[0].Groups[1].Value
+          if (-not $v) { throw 'Versie niet gevonden.' }
+          Write-Host "Versie: $v"
+          "VERSION=$v" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - uses: actions/cache@v4
+        if: env.INPAKKEN != 'true'
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: cargo-${{ hashFiles('Cargo.lock') }}
+
+      - name: EXE bouwen
+        if: env.INPAKKEN != 'true'
+        shell: powershell
+        run: |
+          cargo build --release
+          if ($LASTEXITCODE) { throw 'Bouwen mislukt.' }
+          New-Item -ItemType Directory -Path uit -Force | Out-Null
+          Copy-Item target\release\PallyBediening.exe uit\
+          $fv = (Get-Item uit\PallyBediening.exe).VersionInfo.FileVersion
+          Write-Host "Versie in de EXE: $fv"
+
+      - name: Ondertekende EXE van exe-builds halen
+        if: env.INPAKKEN == 'true'
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          git fetch origin exe-builds
+          New-Item -ItemType Directory -Path uit -Force | Out-Null
+          cmd /c "git cat-file blob origin/exe-builds:PallyBediening.exe > uit\PallyBediening.exe"
+          $s = Get-AuthenticodeSignature uit\PallyBediening.exe
+          $t = if ($s.SignerCertificate) { $s.SignerCertificate.Thumbprint } else { '' }
+          Write-Host ('Handtekening: ' + $s.Status + ', ' + $t)
+          if ($t -ne '5E9331C68A1CD3A298167478AF06CE82F4195AE1') { throw 'De exe op exe-builds is niet ondertekend met het certificaat van Jaap Wortel.' }
+
+      - name: Zelftest
+        if: env.INPAKKEN != 'true'
+        shell: powershell
+        run: |
+          $p = Start-Process -FilePath 'uit\PallyBediening.exe' -ArgumentList @('--zelftest', "`"$PWD\zelftest.txt`"") -PassThru
+          if (-not $p.WaitForExit(120000)) { $p.Kill(); throw 'De zelftest bleef hangen.' }
+          if (Test-Path zelftest.txt) { Get-Content -LiteralPath zelftest.txt -Encoding UTF8 | Write-Host }
+          if ($p.ExitCode -ne 0) { throw 'De zelftest is niet goed.' }
+
+      - name: Proefstart (het programma moet opstarten en blijven draaien)
+        if: env.INPAKKEN != 'true'
+        shell: powershell
+        run: |
+          $p = Start-Process -FilePath 'uit\PallyBediening.exe' -PassThru
+          Start-Sleep -Seconds 8
+          if ($p.HasExited) { throw ('Het programma stopte meteen, code ' + $p.ExitCode) }
+          # Een tweede keer starten: die moet het eerste venster naar voren halen en zelf stoppen.
+          $q = Start-Process -FilePath 'uit\PallyBediening.exe' -PassThru
+          if (-not $q.WaitForExit(15000)) { $q.Kill(); $p.Kill(); throw 'Het tweede programma bleef open.' }
+          if ($p.HasExited) { throw 'Het eerste programma is gestopt.' }
+          $p.Kill()
+          Write-Host 'Opstarten en maar één keer open: goed.'
+          $log = Join-Path $env:APPDATA 'Pally Bediening\logboek.txt'
+          if (Test-Path $log) { Get-Content -LiteralPath $log -Encoding UTF8 -Tail 40 | Write-Host }
+
+      - name: Toegankelijkheid (namen, Tab-volgorde en menu's voor de schermlezer)
+        if: env.INPAKKEN != 'true'
+        continue-on-error: true
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File tools\Toegankelijkheid.ps1 -Exe 'uit\PallyBediening.exe' -Argumenten '--demo'
+
+      - name: Schermafbeelding
+        if: env.INPAKKEN != 'true'
+        shell: powershell
+        run: |
+          Get-Process PallyBediening -ErrorAction SilentlyContinue | Stop-Process -Force
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $p = Start-Process -FilePath 'uit\PallyBediening.exe' -ArgumentList @('--demo') -PassThru
+          Start-Sleep -Seconds 8
+          try {
+            $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+            $g = [System.Drawing.Graphics]::FromImage($bmp)
+            $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+            $bmp.Save("$PWD\scherm.png", [System.Drawing.Imaging.ImageFormat]::Png)
+            $g.Dispose(); $bmp.Dispose()
+          } catch { Write-Host ('Geen schermafbeelding: ' + $_) }
+          if (-not $p.HasExited) { $p.Kill() }
+
+      - name: Installatieprogramma maken en op de tak exe-builds zetten
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Get-Process PallyBediening -ErrorAction SilentlyContinue | Stop-Process -Force
+          $map = New-Item -ItemType Directory -Path 'installatiemap' -Force
+          Copy-Item -LiteralPath 'uit\PallyBediening.exe', 'Handleiding.txt', 'Manual-English.txt', 'Wijzigingen.txt', 'Changelog-English.txt', 'Privacyverklaring.txt', 'Privacy-English.txt' -Destination $map.FullName
+          $iscc = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup -y --no-progress
+            if ($LASTEXITCODE) { throw 'Inno Setup installeren mislukt.' }
+          }
+          & $iscc "/DVersie=$env:VERSION" 'installer\PallyBediening.iss'
+          if ($LASTEXITCODE) { throw 'Installatieprogramma maken mislukt.' }
+          $setup = 'Pally Bediening ' + $env:VERSION + ' installatie.exe'
+          if (-not (Test-Path -LiteralPath $setup)) { throw 'Installatieprogramma niet gevonden.' }
+          # Proef: stil installeren in het Engels, kijken of alles er staat, en weer verwijderen.
+          $proef = Join-Path $env:RUNNER_TEMP 'pally-proef'
+          $p = Start-Process -FilePath ".\$setup" -ArgumentList @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/LANG=en', "/DIR=`"$proef`"") -PassThru -Wait
+          if ($p.ExitCode -ne 0) { throw ('Installeren mislukt, code ' + $p.ExitCode) }
+          foreach ($f in @('PallyBediening.exe', 'Handleiding.txt', 'Manual-English.txt', 'Privacyverklaring.txt', 'taal.txt')) {
+            if (-not (Test-Path (Join-Path $proef $f))) { throw "Na installeren staat $f er niet." }
+          }
+          $p = Start-Process -FilePath (Join-Path $proef 'unins000.exe') -ArgumentList @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART') -PassThru -Wait
+          Start-Sleep -Seconds 3
+          if (Test-Path (Join-Path $proef 'PallyBediening.exe')) { throw 'Na verwijderen staat PallyBediening.exe er nog.' }
+          Write-Host 'Installeren en verwijderen: goed.'
+          Copy-Item -LiteralPath 'uit\PallyBediening.exe' -Destination 'PallyBediening.exe' -Force
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git checkout --orphan exe-builds
+          git rm -r -q --cached .
+          git add -f -- $setup 'PallyBediening.exe'
+          foreach ($f in @('scherm.png', 'zelftest.txt', 'toegankelijkheid.txt')) { if (Test-Path $f) { git add -f -- $f } }
+          $soort = if ($env:INPAKKEN -eq 'true') { ' (ondertekende exe)' } else { ' (nog niet ondertekend)' }
+          git commit -q -m ('Pally Bediening ' + $env:VERSION + $soort)
+          if ($LASTEXITCODE) { throw 'Commit mislukt.' }
+          git push -f origin exe-builds
+          if ($LASTEXITCODE) { throw 'Push mislukt.' }

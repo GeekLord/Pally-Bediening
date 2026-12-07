@@ -47,6 +47,18 @@ fn main() {
         dienst::draai_hulpje();
         return;
     }
+    if heeft("--verwijder-alles") {
+        // Bij het verwijderen van het programma: service en opstarttaak weg (één Windows-vraag, alleen als ze er zijn).
+        if dienst::geinstalleerd() || beheer::taak_bestaat() {
+            if beheer::is_beheerder() {
+                let _ = dienst::verwijder();
+                let _ = beheer::verwijder_taak();
+            } else {
+                let _ = beheer::als_beheerder("--verwijder-alles");
+            }
+        }
+        std::process::exit(0);
+    }
     if heeft("--installeer-dienst") || heeft("--verwijder-dienst") || heeft("--maak-taak") || heeft("--verwijder-taak") {
         let r = if heeft("--installeer-dienst") {
             dienst::installeer()

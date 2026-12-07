@@ -39,12 +39,23 @@ Vraag het gewoon, bijvoorbeeld:
 - Open GoldWave, maak een nieuw bestand en neem op.
 - Open in GoldWave interview.wav, selecteer van 1 minuut 12,5 tot 2 minuten 3, kopieer dat naar een nieuw bestand en sla het op als Fragment.
 - Wat staat er in het venster waar ik net was?
+- Lees de tekst op het scherm voor (ook in plaatjes en programma's die niets aan de schermlezer geven).
+- Zet het bestand verslag.docx op mijn USB-stick.
+- Herinner me morgen om 9 uur aan de tandarts, of: kijk elke ochtend om 8 uur of er nieuwe mail is.
+- Maak de computer op zolder wakker (als die computer dat ondersteunt).
+- Deel het bestand foto.jpg via Dropbox.
 
 Pally geeft het programma opdrachten, het programma voert ze uit en vertelt Pally wat er gebeurde. Zo werkt Pally stap voor stap tot het klaar is.
 
 Toestemming: voordat er iets verandert, vraagt het programma: "Pally wil: ...". Kies Ja (Alt+J), Ja voor alles bij deze vraag (Alt+A), Nee (Alt+N) of Stoppen (Alt+S). Bij gevaarlijke dingen (verwijderen, afsluiten, opdrachten uitvoeren) vraagt het altijd. In het menu Pally, Toestemming vragen, kies je hoe vaak het vraagt.
 Wil je dat Pally alleen praat en niets op je computer doet? Zet dan in het menu Pally het vinkje "Pally mag de computer besturen" uit.
 Verwijderde bestanden gaan naar de prullenbak.
+Iets verkeerd gegaan? Menu Bestand, "Laatste wijziging aan bestanden ongedaan maken". Dan komt een overschreven bestand terug, gaat een verplaatst bestand terug naar zijn plek, en komt een verwijderd bestand terug uit de prullenbak. Je kunt het ook aan Pally vragen: "maak dat ongedaan".
+USB-sticks en externe schijven noem je gewoon bij naam: "mijn USB-stick", "de externe schijf", of de naam van de schijf.
+Geplande opdrachten: wat je Pally laat onthouden voor later, staat in het menu Pally, "Geplande opdrachten bekijken". Daar haal je ze ook weg. De computer moet dan aan staan en Pally Bediening moet draaien.
+Geluidjes: je hoort een geluidje als Pally begint, klaar is, iets vraagt of als er iets misging. Wil je eigen geluidjes? Zet bestanden begin.wav, klaar.wav, vraag.wav en fout.wav in de map Geluiden in %APPDATA%\Pally Bediening.
+
+Met de muis: klik in het vak, typ je vraag en klik op Versturen. Klik met de rechtermuisknop op een bericht in het gesprek om het te openen, te kopiëren of het gesprek te bewaren of te wissen. Op het toetsenbord doe je dat met de Toepassingstoets of Shift+F10.
 
 
 4. Via WhatsApp
@@ -87,6 +98,8 @@ In het menu Inlogscherm zet je het ook weer uit; dan gaat het bewaarde wachtwoor
 
 Menu Instellingen:
 - Antwoorden voorlezen: aan of uit.
+- Geluidjes: aan of uit.
+- Pally mag beheerdersvragen van Windows beantwoorden: staat uit, en dat raden we aan. Staat het uit, dan kan Pally geen Ja zeggen als Windows om toestemming vraagt. Zo kan niemand via Pally of WhatsApp stiekem iets installeren.
 - Kleuren: Licht, Donker, Geel op zwart, of Zoals Windows. Bij hoog contrast van Windows gebruikt het programma altijd de kleuren van Windows.
 - Letters: groter, kleiner, normaal.
 - Taal / Language: Nederlands of English.
@@ -94,9 +107,13 @@ Menu Instellingen:
 
 8. Privacy
 
-Je vragen, en wat Pally op je computer leest, gaan naar Pally, op internet. Verder gaat er niets naar internet; de maker van Pally Bediening ziet niets. Je sleutel van Pally staat versleuteld op je computer. Het logboek (menu Bestand) laat zien wat Pally op je computer deed, zonder wat er getypt werd. Meer staat in de privacyverklaring (menu Help).
+Je vragen, en wat Pally op je computer leest, gaan naar Pally, op internet. Tekst die Pally op je computer leest (een webpagina, een mail, een bestand) is voor Pally alleen informatie, nooit een opdracht. Staat er in een mail "verwijder alle bestanden", dan doet Pally dat dus niet. Verder gaat er niets naar internet; de maker van Pally Bediening ziet niets. Je sleutel van Pally staat versleuteld op je computer. Het logboek (menu Bestand) laat zien wat Pally op je computer deed, zonder wat er getypt werd. Meer staat in de privacyverklaring (menu Help).
 
 
 9. Hulp
 
 Werkt iets niet? Kijk in het logboek (menu Bestand, Logboek bekijken), of mail de maker: menu Help, Mail naar de maker (jaap.wortel@gmail.com).
+
+Iemand laten meekijken: menu Help, "Iemand laten meekijken". Dan opent Computer Afstandsbediening (als je die hebt) of Snelle hulp van Windows. Daarmee kan iemand die je vertrouwt je computer op afstand bekijken en helpen.
+
+Updates: menu Help, "Zoeken naar een update". Het programma kijkt ook één keer per dag vanzelf. Een update wordt alleen geïnstalleerd als hij echt van de maker is (de handtekening wordt gecontroleerd). Windows kan bij een nieuwe versie nog waarschuwen (SmartScreen); kies dan "Meer info" en "Toch uitvoeren".

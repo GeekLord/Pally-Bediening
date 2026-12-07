@@ -306,6 +306,8 @@ fn kijk_lus() {
 pub fn toon_tekst(titel: &str, tekst: &str) {
     let ouder = h(&HOOFD);
     let v = Venster::nieuw(titel, 760, if ouder.0.is_null() { None } else { Some(ouder) }, !ouder.0.is_null(), ouder.0.is_null());
+    // Een Windows-tekstvak kent alleen \r\n als nieuwe regel.
+    let tekst = &tekst.trim_start_matches('\u{feff}').replace("\r\n", "\n").replace('\n', "\r\n");
     let vak = v.uitleg(&t("&Tekst (lees met de pijltjes)", "&Text (read with the arrow keys)"), tekst, 22);
     let hw = v.hwnd;
     let kopie = tekst.to_string();

@@ -39,12 +39,23 @@ Just ask, for example:
 - Open GoldWave, make a new file and record.
 - In GoldWave open interview.wav, select from 1 minute 12.5 to 2 minutes 3, copy that to a new file and save it as Fragment.
 - What is in the window I was just in?
+- Read the text on the screen aloud (also in pictures and programs that give nothing to the screen reader).
+- Put the file report.docx on my USB stick.
+- Remind me tomorrow at 9 about the dentist, or: check every morning at 8 whether there is new mail.
+- Wake up the computer in the attic (if that computer supports it).
+- Share the file photo.jpg via Dropbox.
 
 Pally gives the program commands, the program carries them out and tells Pally what happened. So Pally works step by step until it is done.
 
 Permission: before anything changes, the program asks: "Pally wants to: ...". Choose Yes (Alt+Y), Yes to all for this request (Alt+A), No (Alt+N) or Stop (Alt+S). For dangerous things (deleting, shutting down, running commands) it always asks. In the Pally menu, Ask permission, you choose how often it asks.
 Do you want Pally only to talk and do nothing on your computer? Then uncheck "Pally may control the computer" in the Pally menu.
 Deleted files go to the Recycle Bin.
+Something went wrong? File menu, "Undo the last change to files". An overwritten file comes back, a moved file goes back to its place, and a deleted file comes back from the Recycle Bin. You can also ask Pally: "undo that".
+Just name USB sticks and external drives: "my USB stick", "the external drive", or the name of the drive.
+Planned requests: what you let Pally remember for later is in the Pally menu, "View planned requests". You can remove them there too. The computer must be on and Pally Bediening must be running.
+Sounds: you hear a sound when Pally starts, is done, asks something, or when something went wrong. Want your own sounds? Put the files begin.wav, klaar.wav, vraag.wav and fout.wav in the folder Geluiden in %APPDATA%\Pally Bediening.
+
+With the mouse: click in the box, type your question and click Send. Right-click a message in the conversation to open it, copy it, or save or clear the conversation. On the keyboard you do that with the Applications key or Shift+F10.
 
 
 4. Through WhatsApp
@@ -87,6 +98,8 @@ In the Sign-in screen menu you can turn it off again; the saved password is then
 
 Settings menu:
 - Read answers aloud: on or off.
+- Sounds: on or off.
+- Pally may answer Windows administrator questions: off, and we recommend that. When it is off, Pally cannot say Yes when Windows asks for permission. That way nobody can secretly install something through Pally or WhatsApp.
 - Colours: Light, Dark, Yellow on black, or Like Windows. With Windows high contrast the program always uses the Windows colours.
 - Letters: bigger, smaller, normal.
 - Taal / Language: Nederlands or English.
@@ -94,9 +107,13 @@ Settings menu:
 
 8. Privacy
 
-Your questions, and what Pally reads on your computer, go to Pally, over the internet. Nothing else goes to the internet; the maker of Pally Bediening sees nothing. Your Pally key is stored encrypted on your computer. The log (File menu) shows what Pally did on your computer, without what was typed. More in the privacy statement (Help menu).
+Your questions, and what Pally reads on your computer, go to Pally, over the internet. Text that Pally reads on your computer (a web page, an email, a file) is only information for Pally, never an instruction. If an email says "delete all files", Pally will not do it. Nothing else goes to the internet; the maker of Pally Bediening sees nothing. Your Pally key is stored encrypted on your computer. The log (File menu) shows what Pally did on your computer, without what was typed. More in the privacy statement (Help menu).
 
 
 9. Help
 
 Something not working? Look in the log (File menu, View log), or email the maker: Help menu, Email the maker (jaap.wortel@gmail.com).
+
+Let someone help: Help menu, "Let someone help me". This opens Computer Afstandsbediening (if you have it) or Windows Quick Assist. With it, someone you trust can view and help with your computer from a distance.
+
+Updates: Help menu, "Check for updates". The program also checks by itself once a day. An update is only installed if it really comes from the maker (the signature is checked). Windows may still warn about a new version (SmartScreen); then choose "More info" and "Run anyway".

@@ -11,3 +11,9 @@ Versie 0.0.0.1 (december 2026), testversie
 - Starten met Windows als beheerder.
 - Werken op het inlogscherm en na een herstart (een Windows-service); zonder Windows-wachtwoord drukt het programma alleen op Enter.
 - Kleuren (licht, donker, geel op zwart, zoals Windows), lettergrootte, Nederlands en Engels.
+- Beveiliging: tekst op je computer is voor Pally nooit een opdracht; Pally kan geen beheerdersvragen van Windows beantwoorden (tenzij je dat zelf aanzet); duidelijke meldingen zonder foutcodes.
+- Tekst op het scherm voorlezen (ook in plaatjes), USB-sticks en externe schijven bij naam.
+- Ongedaan maken, geplande opdrachten en herinneringen, geluidjes, een computer wakker maken, bestanden delen via de cloud, iemand laten meekijken.
+- Met de muis: ballonnetjes in het gesprek en een rechtsklikmenu.
+- Zelf zoeken naar updates, met controle dat de update echt van de maker is.
+- Alt+F4 vraagt: afsluiten (Ja), op de achtergrond (Nee) of niets doen (Annuleren).

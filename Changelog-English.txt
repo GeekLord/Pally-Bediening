@@ -11,3 +11,9 @@ Version 0.0.0.1 (December 2026), test version
 - Start with Windows as administrator.
 - Work on the sign-in screen and after a restart (a Windows service); without a Windows password the program just presses Enter.
 - Colours (light, dark, yellow on black, like Windows), letter size, Dutch and English.
+- Security: text on your computer is never an instruction for Pally; Pally cannot answer Windows administrator questions (unless you turn that on); clear messages without error codes.
+- Read the text on the screen aloud (also in pictures), USB sticks and external drives by name.
+- Undo, planned requests and reminders, sounds, waking up a computer, sharing files through the cloud, letting someone help.
+- With the mouse: balloons in the conversation and a right-click menu.
+- Checks for updates itself, and checks that an update really comes from the maker.
+- Alt+F4 asks: exit (Yes), run in the background (No) or do nothing (Cancel).
