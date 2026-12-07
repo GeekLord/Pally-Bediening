@@ -1,4 +1,4 @@
-Privacy statement Pally Bediening
+﻿Privacy statement Pally Bediening
 
 Pally Bediening is made by Jaap Wortel (jaap.wortel@gmail.com). This statement explains which data the program uses and where it goes.
 
@@ -14,6 +14,7 @@ What stays on your own computer
 - Your settings and the log, in the folder Pally Bediening in your user folder (AppData).
 - The log shows what Pally did on your computer and whether you allowed it. What was typed, your key and passwords never go into it.
 - When you turn on working on the sign-in screen: your Windows password (only if you save it), encrypted by Windows, in a folder that only Windows itself and administrators can open. It never goes to Pally, WhatsApp or anyone else.
+- Teaching: only when you let the program watch (Watch me), it remembers your keys and the windows you work in, until you say Done. What you save stays encrypted on your computer. Passwords are never remembered. Pally only sees the steps when you ask Pally to repeat or show them.
 
 What does not happen
 - The maker of Pally Bediening receives nothing: no questions, no files, no usage data.

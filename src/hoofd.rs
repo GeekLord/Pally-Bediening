@@ -133,6 +133,24 @@ fn versturen() {
         meld(&t("Typ eerst je vraag.", "Type your question first."));
         return;
     }
+    // Meekijken en foutjes gaan meteen, zonder Pally (Jaap, 7 dec 2026).
+    let kl = vraag.to_lowercase();
+    let kl = kl.trim_end_matches(['.', '!']).trim();
+    if crate::voordoen::bezig() && ["foutje", "fout", "dat was fout", "dit was fout", "mistake", "that was wrong"].contains(&kl) {
+        venster::zet_tekst(invoer, "");
+        meld(&crate::voordoen::foutje());
+        return;
+    }
+    if crate::voordoen::bezig() && ["klaar", "klaar met voordoen", "stop met meekijken", "stop meekijken", "done", "stop watching"].contains(&kl) {
+        venster::zet_tekst(invoer, "");
+        stop_meekijken();
+        return;
+    }
+    if !crate::voordoen::bezig() && ["kijk mee", "kijk even mee", "kijk met me mee", "kijk met mij mee", "watch me"].contains(&kl) {
+        venster::zet_tekst(invoer, "");
+        start_meekijken();
+        return;
+    }
     if !pally::gekoppeld() {
         meld(&t("Je bent nog niet gekoppeld met Pally. Kies in het menu Pally: Koppelen met Pally.", "You are not linked with Pally yet. Choose in the Pally menu: Link with Pally."));
         return;
@@ -774,6 +792,22 @@ fn maak_menu(v: &Venster) {
             ],
         ),
         (
+            &t("&Voordoen", "&Teach"),
+            vec![
+                item(t("&Kijk mee (begin met voordoen)\tCtrl+Alt+K", "&Watch me (start showing)\tCtrl+Alt+K"), start_meekijken),
+                item(t("&Foutje: laatste stap weghalen\tCtrl+Alt+Backspace", "&Mistake: remove the last step\tCtrl+Alt+Backspace"), || meld(&crate::voordoen::foutje())),
+                item(t("&Klaar met voordoen\tCtrl+Alt+K", "&Done showing\tCtrl+Alt+K"), || {
+                    if crate::voordoen::bezig() {
+                        stop_meekijken();
+                    } else {
+                        meld(&t("Ik kijk nu niet mee.", "I am not watching now."));
+                    }
+                }),
+                MenuItem::Scheiding,
+                item(t("&Voorgedaan: nadoen, bekijken of verwijderen", "&Shown: repeat, view or delete"), beheer_voorgedaan),
+            ],
+        ),
+        (
             "&WhatsApp",
             vec![
                 schakel(v, &t("Op &afstand werken (Pally elke minuut vragen)", "Work from a &distance (ask Pally every minute)"), "afstand", false, None),
@@ -1105,6 +1139,156 @@ fn zoek_update(stil: bool) {
 const TIMER_VORIG: usize = 7;
 const SNELTOETS: i32 = 1;
 const NOODKNOP: i32 = 2;
+const KIJKMEE: i32 = 3;
+const FOUTJE: i32 = 4;
+
+// ---------------------------------------------------------------- [V06] voordoen en nadoen
+
+pub fn start_meekijken() {
+    match crate::voordoen::start() {
+        Ok(s) => {
+            crate::extra::speel(crate::extra::Geluid::Begin);
+            meld(&s);
+        }
+        Err(e) => meld(&e),
+    }
+}
+
+/// Stoppen met meekijken (vanaf elke draad): daarna de lijst met stappen om na te kijken en een naam te geven.
+pub fn stop_meekijken() {
+    let stappen = crate::voordoen::stop();
+    venster::op_ui(move || bewaar_voorgedaan(stappen));
+}
+
+fn bewaar_voorgedaan(stappen: Vec<serde_json::Value>) {
+    if stappen.is_empty() {
+        meld(&t("Ik ben gestopt met meekijken. Er waren geen stappen.", "I stopped watching. There were no steps."));
+        return;
+    }
+    haal_terug();
+    let stappen = Rc::new(RefCell::new(stappen));
+    let v = Venster::nieuw(&t("Wat je voordeed", "What you showed"), 640, Some(h(&HOOFD)), true, false);
+    v.label(&t(
+        "Lees de stappen met de pijltjes. Was een stap fout? Kies Stap weghalen. Geef het daarna een naam en kies Bewaren.",
+        "Read the steps with the arrow keys. Was a step wrong? Choose Remove step. Then give it a name and choose Save.",
+    ));
+    let lijst = v.lijst(&t("&Stappen", "&Steps"), 12, None, None);
+    let vul = {
+        let stappen = stappen.clone();
+        move || {
+            let r: Vec<String> = stappen.borrow().iter().enumerate().map(|(i, s)| format!("{} {}: {}", t("Stap", "Step"), i + 1, crate::voordoen::beschrijf_stap(s))).collect();
+            venster::lijst_vul(lijst, &r);
+        }
+    };
+    vul();
+    let naam = v.invoer(&t("&Naam (bijvoorbeeld Uitzending mixen)", "&Name (for example Mix the broadcast)"), "");
+    let hw = v.hwnd;
+    let weg = t("Stap &weghalen", "&Remove step");
+    let bew = t("&Bewaren", "&Save");
+    let niet = t("&Niet bewaren", "&Don't save");
+    let st2 = stappen.clone();
+    let st3 = stappen.clone();
+    let k = v.knoppen(
+        vec![
+            (&weg, Rc::new(move || {
+                let Some(i) = venster::lijst_keuze(lijst) else { return };
+                let s = st2.borrow_mut().remove(i);
+                vul();
+                let n = st2.borrow().len();
+                if n > 0 {
+                    venster::lijst_zet(lijst, i.min(n - 1));
+                }
+                venster::focus(lijst);
+                meld(&format!("{}{}", t("Weggehaald: ", "Removed: "), crate::voordoen::beschrijf_stap(&s)));
+            })),
+            (&bew, Rc::new(move || {
+                let n = venster::tekst(naam);
+                match crate::voordoen::bewaar(&n, st3.borrow().clone()) {
+                    Ok(_) => {
+                        venster::sluit_hwnd(hw);
+                        meld(&format!("{}{}{}", t("Bewaard. Zeg later: doe ", "Saved. Later say: repeat "), n.trim(), "."));
+                    }
+                    Err(e) => {
+                        venster::melding(hw, &e, basis::NAAM);
+                        venster::focus(naam);
+                    }
+                }
+            })),
+            (&niet, Rc::new(move || {
+                if venster::ja_nee(hw, &t("Weet je zeker dat je dit niet wilt bewaren?", "Are you sure you don't want to save this?"), basis::NAAM) {
+                    venster::sluit_hwnd(hw);
+                }
+            })),
+        ],
+        false,
+    );
+    v.standaard_voor(naam, k[1]);
+    v.toon(Some(lijst));
+}
+
+/// Menu Voordoen, Voorgedaan beheren: nadoen, stappen bekijken of verwijderen.
+fn beheer_voorgedaan() {
+    let l = crate::voordoen::alle();
+    if l.is_empty() {
+        venster::melding(h(&HOOFD), &t("Je hebt nog niets voorgedaan. Kies Kijk mee (Control Alt K) en doe het voor.", "You have not shown anything yet. Choose Watch me (Control Alt K) and show it."), basis::NAAM);
+        return;
+    }
+    let v = Venster::nieuw(&t("Voorgedaan", "Shown"), 560, Some(h(&HOOFD)), true, false);
+    let lijst = v.lijst(&t("&Wat je hebt voorgedaan", "&What you have shown"), 10, None, None);
+    let namen: Vec<String> = l.iter().map(|s| format!("{} ({} {})", s.naam, s.stappen.len(), t("stappen", "steps"))).collect();
+    venster::lijst_vul(lijst, &namen);
+    let hw = v.hwnd;
+    let naam_van = move |i: usize| crate::voordoen::alle().get(i).map(|s| s.naam.clone());
+    let doe = t("&Nadoen", "&Repeat");
+    let bek = t("Stappen &bekijken", "&View steps");
+    let ver = t("&Verwijderen", "&Delete");
+    let slu = t("&Sluiten", "&Close");
+    let k = v.knoppen(
+        vec![
+            (&doe, Rc::new(move || {
+                let Some(n) = venster::lijst_keuze(lijst).and_then(naam_van) else { return };
+                venster::sluit_hwnd(hw);
+                meld(&format!("{}{}", t("Ik doe het na: ", "Repeating: "), n));
+                std::thread::spawn(move || {
+                    std::thread::sleep(Duration::from_millis(400));
+                    let r = crate::voordoen::nadoen(&n, &serde_json::Map::new(), &crate::mcp::noodstop_actief);
+                    match r {
+                        Ok(_) => {
+                            crate::extra::speel(crate::extra::Geluid::Klaar);
+                            meld(&format!("{}{}", t("Klaar met nadoen: ", "Done repeating: "), n));
+                        }
+                        Err(e) => {
+                            crate::extra::speel(crate::extra::Geluid::Fout);
+                            basis::schrijf(&format!("Nadoen gestopt: {}", e));
+                            meld(&t("Het nadoen is gestopt. Kijk in het logboek waar het misging.", "Repeating stopped. See the log for where it went wrong."));
+                        }
+                    }
+                });
+            })),
+            (&bek, Rc::new(move || {
+                let Some(i) = venster::lijst_keuze(lijst) else { return };
+                if let Some(s) = crate::voordoen::alle().get(i) {
+                    let tekst = s.stappen.iter().enumerate().map(|(i, x)| format!("{} {}: {}", t("Stap", "Step"), i + 1, crate::voordoen::beschrijf_stap(x))).collect::<Vec<_>>().join("\r\n");
+                    toon_tekst(&s.naam, &tekst);
+                }
+            })),
+            (&ver, Rc::new(move || {
+                let Some(n) = venster::lijst_keuze(lijst).and_then(naam_van) else { return };
+                if venster::ja_nee(hw, &format!("{}{}?", t("Verwijderen: ", "Delete: "), n), basis::NAAM) {
+                    let _ = crate::voordoen::verwijder(&n);
+                    let namen: Vec<String> = crate::voordoen::alle().iter().map(|s| format!("{} ({} {})", s.naam, s.stappen.len(), t("stappen", "steps"))).collect();
+                    venster::lijst_vul(lijst, &namen);
+                    crate::extra::speel(crate::extra::Geluid::Fout);
+                    venster::focus(lijst);
+                }
+            })),
+            (&slu, Rc::new(move || venster::sluit_hwnd(hw))),
+        ],
+        false,
+    );
+    v.standaard_voor(lijst, k[0]);
+    v.toon(Some(lijst));
+}
 
 pub fn start(achtergrond: bool) {
     venster::zet_lettergrootte(basis::getal("letters", 12) as f32);
@@ -1179,6 +1363,22 @@ pub fn start(achtergrond: bool) {
                 noodstop();
                 Some(LRESULT(0))
             }
+            WM_HOTKEY if wp.0 as i32 == KIJKMEE => {
+                if crate::voordoen::bezig() {
+                    stop_meekijken();
+                } else {
+                    start_meekijken();
+                }
+                Some(LRESULT(0))
+            }
+            WM_HOTKEY if wp.0 as i32 == FOUTJE => {
+                let s = crate::voordoen::foutje();
+                if crate::voordoen::bezig() {
+                    crate::extra::speel(crate::extra::Geluid::Fout);
+                }
+                meld(&s);
+                Some(LRESULT(0))
+            }
             WM_HOTKEY if wp.0 as i32 == SNELTOETS => {
                 haal_terug();
                 Some(LRESULT(0))
@@ -1188,6 +1388,11 @@ pub fn start(achtergrond: bool) {
                     let _ = KillTimer(hwnd, TIMER_VORIG);
                     let _ = windows::Win32::UI::Input::KeyboardAndMouse::UnregisterHotKey(hwnd, SNELTOETS);
                     let _ = windows::Win32::UI::Input::KeyboardAndMouse::UnregisterHotKey(hwnd, NOODKNOP);
+                    let _ = windows::Win32::UI::Input::KeyboardAndMouse::UnregisterHotKey(hwnd, KIJKMEE);
+                    let _ = windows::Win32::UI::Input::KeyboardAndMouse::UnregisterHotKey(hwnd, FOUTJE);
+                    if crate::voordoen::bezig() {
+                        let _ = crate::voordoen::stop();
+                    }
                 }
                 None
             }
@@ -1199,6 +1404,12 @@ pub fn start(achtergrond: bool) {
         let _ = SetTimer(hw, TIMER_VORIG, 400, None);
         if RegisterHotKey(hw, NOODKNOP, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, 0x1B).is_err() {
             basis::schrijf("Ctrl+Alt+Escape (noodknop) is al in gebruik door een ander programma.");
+        }
+        if RegisterHotKey(hw, KIJKMEE, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, 'K' as u32).is_err() {
+            basis::schrijf("Ctrl+Alt+K (meekijken) is al in gebruik door een ander programma.");
+        }
+        if RegisterHotKey(hw, FOUTJE, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, 0x08).is_err() {
+            basis::schrijf("Ctrl+Alt+Backspace (foutje) is al in gebruik door een ander programma.");
         }
         if RegisterHotKey(hw, SNELTOETS, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, 'P' as u32).is_err() {
             basis::schrijf("Ctrl+Alt+P is al in gebruik door een ander programma.");
@@ -1212,6 +1423,7 @@ pub fn start(achtergrond: bool) {
         }
     }));
     VENSTER.with(|x| *x.borrow_mut() = Some(v.clone()));
+    crate::voordoen::zet_melder(|s| meld(&s));
     spraak::zet_ui_melder(|tekst| venster::op_ui(move || zet_status_nu(&tekst)));
 
     let (tx, rx) = mpsc::channel::<Taak>();

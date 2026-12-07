@@ -26,6 +26,7 @@ Shortcuts:
 - Ctrl+Alt+P: from any program to Pally Bediening.
 - Escape: stop Pally.
 - Ctrl+Alt+Escape: the emergency stop, from any program. It stops everything at once: Pally, requests through WhatsApp, and Claude or another AI program (which may then do nothing for 5 minutes).
+- Ctrl+Alt+K: watching (teaching) on or off. Ctrl+Alt+Backspace: mistake, remove the last step.
 - F1: this manual.
 - Ctrl+S: save the conversation in Documents.
 - Ctrl+plus, Ctrl+minus, Ctrl+0: letters bigger, smaller, normal.
@@ -144,3 +145,21 @@ Something not working? Look in the log (File menu, View log), or email the maker
 Let someone help: Help menu, "Let someone help me". This opens Computer Afstandsbediening (if you have it) or Windows Quick Assist. With it, someone you trust can view and help with your computer from a distance.
 
 Updates: Help menu, "Check for updates". The program also checks by itself once a day. An update is only installed if it really comes from the maker (the signature is checked). Windows may still warn about a new version (SmartScreen); then choose "More info" and "Run anyway".
+
+Teaching and repeating (menu Teach)
+You can show the program how to do something. Then the program does it by itself, but much faster.
+1. Press Control Alt K, or type "watch me", or tell Pally "watch me". You hear a sound.
+2. Just do your work yourself, for example in GoldWave or Word. The program remembers your keys, what you type and which program and window you are in.
+3. A mistake? There are three ways to take it out:
+   - At once: press Control Alt Backspace. The last step is removed and you hear which one. Press again to remove the step before it.
+   - At once: type "mistake" in the program, or tell Pally (also through WhatsApp).
+   - Afterwards: in the list of steps (see step 4).
+   A wrong letter you remove with Backspace, and something you undo with Control Z, the program removes by itself.
+   The same key several times in a row (for example 5 times down arrow) becomes one step.
+4. Done? Press Control Alt K again, or type "done". You get the list of steps. Read them with the arrow keys; choose Remove step for a step that was wrong.
+   Give it a name (for example Mix the broadcast) and choose Save.
+5. Repeating: tell Pally "repeat Mix the broadcast", also through WhatsApp. Or choose in the menu Teach: Shown, and then Repeat.
+   Pally can also change something, for example type another file name than you did.
+   If something goes wrong (a window does not appear), repeating stops and you hear at which step. The emergency stop Control Alt Escape stops it too.
+Passwords are never remembered: if you type in a password field, the program says it does not remember that.
+When repeating, you type your password there yourself.

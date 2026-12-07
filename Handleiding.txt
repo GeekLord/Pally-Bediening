@@ -26,6 +26,7 @@ Sneltoetsen:
 - Ctrl+Alt+P: vanuit elk programma naar Pally Bediening.
 - Escape: Pally stoppen.
 - Ctrl+Alt+Escape: de noodknop, vanuit elk programma. Die stopt alles meteen: Pally, opdrachten via WhatsApp, en Claude of een ander AI-programma (die mag dan 5 minuten niets).
+- Ctrl+Alt+K: meekijken (voordoen) aan of uit. Ctrl+Alt+Backspace: foutje, de laatste stap weghalen.
 - F1: deze handleiding.
 - Ctrl+S: het gesprek bewaren in Documenten.
 - Ctrl+plus, Ctrl+min, Ctrl+0: letters groter, kleiner, normaal.
@@ -144,3 +145,21 @@ Werkt iets niet? Kijk in het logboek (menu Bestand, Logboek bekijken), of mail d
 Iemand laten meekijken: menu Help, "Iemand laten meekijken". Dan opent Computer Afstandsbediening (als je die hebt) of Snelle hulp van Windows. Daarmee kan iemand die je vertrouwt je computer op afstand bekijken en helpen.
 
 Updates: menu Help, "Zoeken naar een update". Het programma kijkt ook één keer per dag vanzelf. Een update wordt alleen geïnstalleerd als hij echt van de maker is (de handtekening wordt gecontroleerd). Windows kan bij een nieuwe versie nog waarschuwen (SmartScreen); kies dan "Meer info" en "Toch uitvoeren".
+
+Voordoen en nadoen (menu Voordoen)
+Je kunt het programma iets voordoen. Daarna doet het programma dat zelf na, maar veel sneller.
+1. Druk Control Alt K, of typ "kijk mee", of zeg tegen Pally "kijk mee". Je hoort een geluidje.
+2. Doe je werk gewoon zelf, bijvoorbeeld in GoldWave of Word. Het programma onthoudt je toetsen, wat je typt en in welk programma en venster je bent.
+3. Een foutje? Er zijn drie manieren om het eruit te halen:
+   - Meteen: druk Control Alt Backspace. De laatste stap gaat eruit en je hoort welke. Nog een keer drukken haalt de stap daarvoor weg.
+   - Meteen: typ in het programma "foutje", of zeg het tegen Pally (ook via WhatsApp).
+   - Achteraf: in de lijst met stappen (zie stap 4).
+   Een verkeerde letter die je met Backspace weghaalt, en iets wat je met Control Z ongedaan maakt, haalt het programma zelf al weg.
+   Vaker achter elkaar dezelfde toets (bijvoorbeeld 5 keer pijltje omlaag) wordt één stap.
+4. Klaar? Druk weer Control Alt K, of typ "klaar". Je krijgt de lijst met stappen. Lees ze met de pijltjes; kies Stap weghalen bij een stap die fout was.
+   Geef het een naam (bijvoorbeeld Uitzending mixen) en kies Bewaren.
+5. Nadoen: zeg tegen Pally "doe Uitzending mixen", ook via WhatsApp. Of kies in het menu Voordoen: Voorgedaan, en dan Nadoen.
+   Pally kan ook iets veranderen, bijvoorbeeld een andere bestandsnaam typen dan jij deed.
+   Gaat er iets mis (een venster komt niet), dan stopt het nadoen en hoor je bij welke stap. De noodknop Control Alt Escape stopt het ook.
+Wachtwoorden worden nooit onthouden: typ je in een wachtwoordvak, dan zegt het programma dat het dat niet onthoudt.
+Bij het nadoen moet je daar zelf je wachtwoord typen.

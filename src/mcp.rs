@@ -147,7 +147,7 @@ pub fn zet_noodstop() {
     let _ = std::fs::write(noodstop_pad(), chrono::Local::now().timestamp().to_string());
 }
 
-fn noodstop_actief() -> bool {
+pub fn noodstop_actief() -> bool {
     std::fs::read_to_string(noodstop_pad())
         .ok()
         .and_then(|s| s.trim().parse::<i64>().ok())

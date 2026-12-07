@@ -1,4 +1,4 @@
-# Pally Bediening
+﻿# Pally Bediening
 
 Toegankelijk programma (Rust, Windows) van Jaap Wortel: praten met Pally (MCP van pally.com) en Pally de computer laten bedienen.
 Voor iedereen (niet alleen Jaap). Werkt met JAWS, NVDA en Verteller, helemaal met het toetsenbord, en ook met de muis.
@@ -53,6 +53,11 @@ Voor iedereen (niet alleen Jaap). Werkt met JAWS, NVDA en Verteller, helemaal me
 - Koppelen met Pally (7 dec 2026): de authorize-pagina toont een code PALLY-XXXXXX die de gebruiker in zijn Pally-chat (WhatsApp) stuurt;
   de pagina pollt /mcp/oauth/authorize/status?session=... ({status: pending|completed|expired, redirect_url}). Het programma doet dat zelf
   zonder browser (sessie en code uit de HTML met regex). agent.pally.com staat in de netwerkinstellingen van de cloud.
+
+- `voordoen.rs` [V01-V06] (Jaap, 7 dec 2026): meekijken met WH_KEYBOARD_LL (alleen aan na Ctrl+Alt+K / "kijk mee" / actie watch_user),
+  stappen {window}/{keys,times}/{text}/{password}; foutjes: Ctrl+Alt+Backspace, "foutje" (typen of via Pally), lijst achteraf;
+  Backspace en Ctrl+Z ruimen zelf op. Versleuteld in voorgedaan.dat. Nadoen: repeat_shown (met replace), wacht per venster (max 15 s).
+  Wachtwoordvakken (ES_PASSWORD of UIA IsPassword) nooit onthouden. Toetsenbordhaak kan virusscanners opvallen: Defender niet omzeilen.
 
 ## Stand van zaken
 

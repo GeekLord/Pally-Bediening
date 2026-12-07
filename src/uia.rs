@@ -457,6 +457,15 @@ pub fn vul_veld(h: HWND, namen: &[&str], tekst: &str) -> Result<String, String> 
     Err(laatste)
 }
 
+/// Staat de focus nu in een wachtwoordvak? (Voor het meekijken: wachtwoorden nooit onthouden.)
+pub fn focus_is_wachtwoord() -> bool {
+    met_limiet(2, "Checking the focus", |st| unsafe {
+        let f = st.auto.GetFocusedElement().map_err(|e| e.to_string())?;
+        Ok(f.CurrentIsPassword().map(|b| b.as_bool()).unwrap_or(false))
+    })
+    .unwrap_or(false)
+}
+
 pub fn focus() -> String {
     let d = computer::doel();
     let mut uit = format!(

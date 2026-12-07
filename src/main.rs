@@ -31,6 +31,7 @@ mod pally;
 mod spraak;
 mod uia;
 mod venster;
+mod voordoen;
 
 use std::time::{Duration, Instant};
 
