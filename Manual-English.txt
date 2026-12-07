@@ -140,7 +140,7 @@ Your questions, and what Pally reads on your computer, go to Pally, over the int
 
 9. Help
 
-Something not working? Look in the log (File menu, View log), or email the maker: Help menu, Email the maker (jaap.wortel@gmail.com).
+Something not working? Look in the log (Help or File menu, View log). You can also send it to the maker: Help menu, Send the log to the maker. A new email opens and the log is on the clipboard: paste it with Control V and send. A copy is also put on your desktop. Or email the maker: Help menu, Email the maker (jaap.wortel@gmail.com).
 
 Let someone help: Help menu, "Let someone help me". This opens Computer Afstandsbediening (if you have it) or Windows Quick Assist. With it, someone you trust can view and help with your computer from a distance.
 

@@ -140,7 +140,7 @@ Je vragen, en wat Pally op je computer leest, gaan naar Pally, op internet. Teks
 
 9. Hulp
 
-Werkt iets niet? Kijk in het logboek (menu Bestand, Logboek bekijken), of mail de maker: menu Help, Mail naar de maker (jaap.wortel@gmail.com).
+Werkt iets niet? Kijk in het logboek (menu Help of Bestand, Logboek bekijken). Je kunt het ook naar de maker sturen: menu Help, Logboek naar de maker sturen. Er gaat dan een nieuwe mail open en het logboek staat op het klembord: plak het met Control V en verstuur. Er komt ook een kopie op je bureaublad. Of mail de maker: menu Help, Mail naar de maker (jaap.wortel@gmail.com).
 
 Iemand laten meekijken: menu Help, "Iemand laten meekijken". Dan opent Computer Afstandsbediening (als je die hebt) of Snelle hulp van Windows. Daarmee kan iemand die je vertrouwt je computer op afstand bekijken en helpen.
 

@@ -11,6 +11,7 @@ Version 0.0.0.1 (December 2026), test version
 - GoldWave: mix a whole numbered series (01, 02, 03 ...) in one go, exactly one after another without gaps or overlap, starting at the cursor.
 - GoldWave: after mixing, the big file is always saved as WAV.
 - Linking with Pally: a window with the link code, digits and letters spoken separately, and choosing Link a second time no longer makes the code invalid.
+- Help menu: View log and Send the log to the maker.
 - Teaching and repeating (menu Teach, Control Alt K): the program watches how you do something and then repeats it fast. Take mistakes out with Control Alt Backspace, by saying "mistake", or afterwards in the list. Passwords are never remembered.
 - Everything from Desktop Commander: processes, editing files, searching in files.
 - Through WhatsApp: Pally first repeats what it understood; only after your yes does your computer do it.

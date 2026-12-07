@@ -641,6 +641,36 @@ fn over() {
     toon_tekst(&t("Over Pally Bediening", "About Pally Bediening"), &tekst);
 }
 
+/// Help, Logboek naar de maker sturen: een kopie op het bureaublad, de tekst op het klembord en een nieuwe mail.
+fn logboek_sturen() {
+    let s = std::fs::read_to_string(basis::logboek_pad()).unwrap_or_default();
+    if s.trim().is_empty() {
+        meld(&t("Het logboek is nog leeg.", "The log is still empty."));
+        return;
+    }
+    // Alleen het laatste stuk op het klembord (een mail kan niet eindeloos lang zijn).
+    let tekens: Vec<char> = s.chars().collect();
+    let staart: String = tekens[tekens.len().saturating_sub(30000)..].iter().collect();
+    let _ = crate::computer::zet_klembord(&staart);
+    let mut op_bureaublad = false;
+    if let Some(b) = std::env::var_os("USERPROFILE").map(|u| std::path::PathBuf::from(u).join("Desktop")) {
+        op_bureaublad = std::fs::write(b.join(t("Pally Bediening logboek.txt", "Pally Bediening log.txt")), s.as_bytes()).is_ok();
+    }
+    let onderwerp = format!("Pally Bediening {} {}", basis::VERSIE, t("logboek", "log"));
+    let tekst = t("Het logboek staat op het klembord. Plak het hieronder met Control V.", "The log is on the clipboard. Paste it below with Control V.");
+    let enc = |x: &str| x.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) { (b as char).to_string() } else { format!("%{:02X}", b) }).collect::<String>();
+    let url = format!("mailto:{}?subject={}&body={}", basis::MAKER_MAIL, enc(&onderwerp), enc(&tekst));
+    let _ = crate::computer::shell_start(&url, "");
+    meld(&if op_bureaublad {
+        t(
+            "Er gaat een nieuwe mail open. Het logboek staat op het klembord: plak het in de mail met Control V. Er staat ook een kopie op je bureaublad.",
+            "A new email opens. The log is on the clipboard: paste it into the email with Control V. There is also a copy on your desktop.",
+        )
+    } else {
+        t("Er gaat een nieuwe mail open. Het logboek staat op het klembord: plak het in de mail met Control V.", "A new email opens. The log is on the clipboard: paste it into the email with Control V.")
+    });
+}
+
 fn mail_maker() {
     let url = format!("mailto:{}?subject={}", basis::MAKER_MAIL, "Pally%20Bediening%20".to_string() + basis::VERSIE);
     let _ = crate::computer::shell_start(&url, "");
@@ -987,6 +1017,11 @@ fn maak_menu(v: &Venster) {
                     }
                 }),
                 item(t("Mail naar de ma&ker", "&Email the maker"), mail_maker),
+                item(t("&Logboek bekijken", "View &log"), || {
+                    let s = std::fs::read_to_string(basis::logboek_pad()).unwrap_or_default();
+                    toon_tekst(&t("Logboek", "Log"), if s.is_empty() { "-" } else { &s });
+                }),
+                item(t("Logboek naar de maker &sturen", "&Send the log to the maker"), logboek_sturen),
                 item(t("Zoeken naar een &update", "Check for &updates"), || zoek_update(false)),
                 item(t("&Rondleiding", "&Tour"), || rondleiding(false)),
                 item(t("&Over Pally Bediening", "&About Pally Bediening"), over),
