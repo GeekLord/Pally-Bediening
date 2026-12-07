@@ -8,8 +8,8 @@ use crate::basis::{self, t};
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
-/// De gedeelde Dropbox-map met updates. Leeg = nog geen updatemap (Jaap geeft de link).
-pub const UPDATE_ADRES: &str = "";
+/// De gedeelde Dropbox-map met updates: "Pally Bediening Update" in "/Updates van mijn programma's" (link van Jaap, 7 dec 2026).
+pub const UPDATE_ADRES: &str = "https://www.dropbox.com/scl/fo/gsa8rt2nws5uahpzs1azj/AFaHc7MaXLIamy8qDO2HcL4?rlkey=3fg3tz2hbfmqqvcrfq8lumhic&dl=0";
 
 /// SHA1-vingerafdruk van Jaaps certificaat "CN=Jaap Wortel".
 const JAAP_SHA1: [u8; 20] = [0x5E, 0x93, 0x31, 0xC6, 0x8A, 0x1C, 0xD3, 0xA2, 0x98, 0x16, 0x74, 0x78, 0xAF, 0x06, 0xCE, 0x82, 0xF4, 0x19, 0x5A, 0xE1];

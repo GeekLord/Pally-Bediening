@@ -10,7 +10,7 @@ Voor iedereen (niet alleen Jaap). Werkt met JAWS, NVDA en Verteller, helemaal me
 ## Afspraken
 
 - Versie staat in `src/basis.rs` (VERSIE), `app.manifest` en `Cargo.toml`. Nu 0.0.0.1. NIET ophogen tot Jaap het zegt (7 dec 2026).
-- Jaap verspreidt het programma nog niet: eerst test hij zelf. De Dropbox-link voor updates maakt hij binnenkort.
+- Jaap verspreidt het programma nog niet: eerst test hij zelf.
 - Bij elke wijziging: `Handleiding.txt`, `Manual-English.txt`, `Wijzigingen.txt`, `Changelog-English.txt` bijwerken (twee talen).
   Nieuwe teksten in de code altijd met `t("nl", "en")`. Geen foutcodes of "error" in meldingen: gewone taal (techniek naar het logboek).
 - Logboek: nooit sleutels, wachtwoorden of getypte tekst. Het Windows-wachtwoord gaat nooit naar Pally of WhatsApp.
@@ -41,8 +41,7 @@ Voor iedereen (niet alleen Jaap). Werkt met JAWS, NVDA en Verteller, helemaal me
   winsta0\winlogon; named pipe met SDDL, alleen dezelfde exe (SHA-256). Op het inlogscherm maar een paar acties (OP_INLOGSCHERM).
   Zonder Windows-wachtwoord: alleen Enter. Beheerdersvragen (consent.exe) alleen als de instelling `beheerdersvragen` aan staat.
 - `beheer.rs`: taak "Pally Bediening" (HighestAvailable) voor starten als beheerder; `--verwijder-alles` bij verwijderen.
-- `bijwerken.rs`: UPDATE_ADRES (Dropbox-map, nog leeg: Jaap maakt "Pally Bediening updates" in "/Updates van mijn programma's"
-  en geeft een link voor iedereen). Daarin PallyBediening.exe (ondertekend), versie.txt, Wijzigingen.txt, Changelog-English.txt.
+- `bijwerken.rs`: UPDATE_ADRES = Jaaps Dropbox-map "/Updates van mijn programma's/Pally Bediening Update" (link gegeven 7 dec 2026; map niet kopiëren of hernoemen). Daarin PallyBediening.exe (ondertekend), versie.txt, Wijzigingen.txt, Changelog-English.txt.
   Update alleen als WinVerifyTrust klopt en de SHA1 van de ondertekenaar die van Jaap is.
 - `hoofd.rs`: hoofdvenster, getekende ballonnetjes (LBS_OWNERDRAWVARIABLE + LBS_HASSTRINGS, de schermlezer leest de tekst),
   rechtsklikmenu, status als live region, Alt+F4 = Ja/Nee/Annuleren, Ctrl+Alt+P.
