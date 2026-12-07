@@ -26,3 +26,4 @@ Versie 0.0.0.1 (december 2026), testversie
 - Rondleiding bij de eerste start (ook in het menu Help).
 - Installeren is eenvoudiger: alle keuzes (bureaublad, Startmenu, starten na het installeren) staan als vakjes op één scherm, de focus staat meteen op Installeren, en er is geen klaar-scherm meer.
 - Soepeler: je kunt een vraag typen terwijl het programma naar WhatsApp kijkt, en de statusregel wordt niet meer steeds opnieuw voorgelezen.
+- Het programma start altijd gemaximaliseerd, ook met Windows en als je het terughaalt met Ctrl+Alt+P.

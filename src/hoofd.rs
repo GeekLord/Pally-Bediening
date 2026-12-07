@@ -911,7 +911,7 @@ fn naar_achtergrond(hw: HWND) {
 pub fn haal_terug() {
     let hw = h(&HOOFD);
     unsafe {
-        let _ = ShowWindow(hw, if IsIconic(hw).as_bool() { SW_RESTORE } else { SW_SHOW });
+        let _ = ShowWindow(hw, SW_MAXIMIZE);
         let _ = SetForegroundWindow(hw);
     }
     venster::focus(h(&INVOER));
@@ -1220,12 +1220,9 @@ pub fn start(achtergrond: bool) {
     std::thread::Builder::new().name("whatsapp".into()).spawn(kijk_lus).expect("draad");
     crate::dienst::start_koppeling();
 
-    if achtergrond {
-        // Gestart met Windows: niet in de weg zitten, wel bereikbaar met Ctrl+Alt+P.
-        unsafe {
-            let _ = ShowWindow(hw, SW_SHOWMINNOACTIVE);
-        }
-    } else {
+    // Jaaps wens (7 dec 2026): altijd gemaximaliseerd starten, ook als het programma met Windows meestart.
+    let _ = achtergrond;
+    {
         v.toon(Some(invoer));
         unsafe {
             let _ = ShowWindow(hw, SW_MAXIMIZE);
