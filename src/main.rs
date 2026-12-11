@@ -201,13 +201,19 @@ fn zelftest(uit: &str) -> bool {
 
     // Texts in the program
     for (naam, s) in [
-        ("Handleiding", include_str!("../Handleiding.txt")),
-        ("Manual", include_str!("../Manual-English.txt")),
-        ("Privacy", include_str!("../Privacyverklaring.txt")),
-        ("Privacy EN", include_str!("../Privacy-English.txt")),
+        ("Handleiding", include_str!("../Handleiding.md")),
+        ("Manual", include_str!("../Manual-English.md")),
+        ("Privacy", include_str!("../Privacyverklaring.md")),
+        ("Privacy EN", include_str!("../Privacy-English.md")),
     ] {
-        check(naam, s.len() > 500 && s.contains("Pally"), String::new());
+        check(naam, s.len() > 500 && s.contains("Pally") && s.contains('#'), String::new());
     }
+    check(
+        "markdown to plain text",
+        basis::md_naar_tekst("# Title\n\n> **Note:** hi\n\n## 1. Section\n\n- item").contains("Title")
+            && !basis::md_naar_tekst("# Title").contains('#'),
+        String::new(),
+    );
 
     verslag.push_str(if goed { "GESLAAGD\r\n" } else { "MISLUKT\r\n" });
     let _ = std::fs::write(uit, &verslag);

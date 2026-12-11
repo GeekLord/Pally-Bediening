@@ -240,6 +240,28 @@ pub fn kort_regels(s: &str, max: usize) -> String {
     if s.chars().count() <= max { s.to_string() } else { s.chars().take(max).collect::<String>() + "\n..." }
 }
 
+/// Turn simple Markdown (headings, bold, block quotes) into plain text for the in-app viewer,
+/// so a screen reader does not speak "#" or "**".
+pub fn md_naar_tekst(s: &str) -> String {
+    let mut uit = String::new();
+    for regel in s.trim_start_matches('\u{feff}').lines() {
+        let mut l = regel.trim_start();
+        while l.starts_with('#') {
+            l = l[1..].trim_start();
+        }
+        if let Some(r) = l.strip_prefix("> ") {
+            l = r;
+        }
+        let mut schoon = l.replace("**", "");
+        if let Some(r) = schoon.strip_prefix('>') {
+            schoon = r.trim_start().to_string();
+        }
+        uit.push_str(&schoon);
+        uit.push('\n');
+    }
+    uit
+}
+
 /// Shorten text (by characters, not bytes), with ... at the end.
 pub fn kort(s: &str, max: usize) -> String {
     let s = s.replace("\r", " ").replace('\n', " ");

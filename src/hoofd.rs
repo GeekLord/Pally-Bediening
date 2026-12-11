@@ -681,8 +681,8 @@ fn mail_maker() {
 }
 
 fn handleiding() {
-    let tekst = if basis::engels() { include_str!("../Manual-English.txt") } else { include_str!("../Handleiding.txt") };
-    toon_tekst(&t("Handleiding", "Manual"), tekst.trim_start_matches('\u{feff}'));
+    let tekst = if basis::engels() { include_str!("../Manual-English.md") } else { include_str!("../Handleiding.md") };
+    toon_tekst(&t("Handleiding", "Manual"), &basis::md_naar_tekst(tekst));
 }
 
 /// Restart (after a different letter size or language).
@@ -1009,12 +1009,12 @@ fn maak_menu(v: &Venster) {
             vec![
                 item(t("&Handleiding\tF1", "&Manual\tF1"), handleiding),
                 item(t("&Wijzigingen", "&Changes"), || {
-                    let s = if basis::engels() { include_str!("../Changelog-English.txt") } else { include_str!("../Wijzigingen.txt") };
-                    toon_tekst(&t("Wijzigingen", "Changes"), s.trim_start_matches('\u{feff}'));
+                    let s = if basis::engels() { include_str!("../Changelog-English.md") } else { include_str!("../Wijzigingen.md") };
+                    toon_tekst(&t("Wijzigingen", "Changes"), &basis::md_naar_tekst(s));
                 }),
                 item(t("&Privacyverklaring", "&Privacy statement"), || {
-                    let s = if basis::engels() { include_str!("../Privacy-English.txt") } else { include_str!("../Privacyverklaring.txt") };
-                    toon_tekst(&t("Privacyverklaring", "Privacy statement"), s.trim_start_matches('\u{feff}'));
+                    let s = if basis::engels() { include_str!("../Privacy-English.md") } else { include_str!("../Privacyverklaring.md") };
+                    toon_tekst(&t("Privacyverklaring", "Privacy statement"), &basis::md_naar_tekst(s));
                 }),
                 item(t("Iemand laten &meekijken", "Let someone &help me"), || {
                     if let Err(e) = crate::extra::hulp_vragen() {
