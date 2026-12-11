@@ -1,7 +1,7 @@
 # Pally Bediening
 
-Versie 0.0.0.4 (testversie). Toegankelijk Windows-programma (Rust) waarmee je met Pally praat en Pally je computer laat bedienen,
-ook via WhatsApp en op het inlogscherm. Werkt met JAWS, NVDA en Verteller, helemaal met het toetsenbord, en ook met de muis.
-Gemaakt door Jaap Wortel. Pally is een dienst van Pally Technologies.
+Version 0.0.0.4 (test build). An accessible Windows program (Rust) that lets you talk with Pally and let Pally operate your computer,
+including via WhatsApp and on the sign-in screen. Works with JAWS, NVDA and Narrator, fully with the keyboard, and also with the mouse.
+Made by Jaap Wortel. Pally is a service of Pally Technologies.
 
-Zie `Handleiding.txt` / `Manual-English.txt`. Het installatieprogramma staat op de tak `exe-builds`.
+See `Handleiding.txt` (Dutch) / `Manual-English.txt`. The installer is on the `exe-builds` branch.
