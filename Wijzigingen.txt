@@ -3,6 +3,7 @@
 Versie 0.0.0.4 (11 december 2026), testversie
 - Nieuw: een korte link maken naar een bestand of map in je Dropbox. Vraag bijvoorbeeld via WhatsApp: zoek het bestand verslag.pdf en stuur Marie een link. Pally Bediening zoekt het bestand, laat de Dropbox-app een link maken, maakt die korter met TinyURL en geeft hem aan Pally. Iedereen met de link kan het bestand openen.
 - De privacyverklaring vertelt nu ook over TinyURL.
+- Voor ontwikkelaars: commentaren in de code, README, CLAUDE.md en de bouwronde staan nu in het Engels. Het programma zelf blijft Nederlands en Engels (zoals je gewend bent).
 
 Versie 0.0.0.3 (11 december 2026), testversie
 - Opdrachten via WhatsApp: blijft Pally midden in een opdracht stil, dan vraagt het programma Pally tot drie keer om verder te gaan.
