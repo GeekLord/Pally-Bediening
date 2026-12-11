@@ -1,11 +1,11 @@
 ﻿; Installatieprogramma voor Pally Bediening (Inno Setup 6), in het Nederlands en het Engels.
-; Gemaakt door .github/workflows/build.yml: ISCC /DVersie=0.0.0.3 installer\PallyBediening.iss
+; Gemaakt door .github/workflows/build.yml: ISCC /DVersie=0.0.0.4 installer\PallyBediening.iss
 ; Installeert voor de huidige gebruiker in %LOCALAPPDATA%\Programs\Pally Bediening (geen beheerdersrechten nodig).
 ; Werken op het inlogscherm (de service) zet je later aan in het programma zelf; dan vraagt Windows één keer toestemming.
 ; De gekozen taal komt in taal.txt.
 
 #ifndef Versie
-  #define Versie "0.0.0.3"
+  #define Versie "0.0.0.4"
 #endif
 
 [Setup]

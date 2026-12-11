@@ -61,6 +61,7 @@ Vraag het gewoon, bijvoorbeeld:
 - Herinner me morgen om 9 uur aan de tandarts, of: kijk elke ochtend om 8 uur of er nieuwe mail is.
 - Maak de computer op zolder wakker (als die computer dat ondersteunt).
 - Deel het bestand foto.jpg via Dropbox.
+- Zoek het bestand verslag.pdf en stuur Marie een link ernaartoe. (Pally Bediening maakt dan een korte link naar het bestand in je Dropbox. Iedereen met de link kan het openen.)
 
 Pally geeft het programma opdrachten, het programma voert ze uit en vertelt Pally wat er gebeurde. Zo werkt Pally stap voor stap tot het klaar is. Waren het meer stappen, dan komt er onderaan in het gesprek een lijstje van wat er op je computer gebeurde.
 

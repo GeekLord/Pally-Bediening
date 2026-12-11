@@ -1,5 +1,9 @@
 ﻿Changes in Pally Bediening
 
+Version 0.0.0.4 (11 December 2026), test version
+- New: make a short link to a file or folder in your Dropbox. For example, ask through WhatsApp: find the file report.pdf and send Marie a link. Pally Bediening finds the file, lets the Dropbox app make a link, makes it shorter with TinyURL and gives it to Pally. Anyone with the link can open the file.
+- The privacy statement now also mentions TinyURL.
+
 Version 0.0.0.3 (11 December 2026), test version
 - Requests through WhatsApp: if Pally goes quiet in the middle of a task, the program asks Pally up to three times to continue.
 - If a task does not fully work, the program tells Pally honestly which steps failed, so Pally does not say it worked.

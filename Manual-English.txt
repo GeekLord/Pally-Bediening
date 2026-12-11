@@ -61,6 +61,7 @@ Just ask, for example:
 - Remind me tomorrow at 9 about the dentist, or: check every morning at 8 whether there is new mail.
 - Wake up the computer in the attic (if that computer supports it).
 - Share the file photo.jpg via Dropbox.
+- Find the file report.pdf and send Marie a link to it. (Pally Bediening then makes a short link to the file in your Dropbox. Anyone with the link can open it.)
 
 Pally gives the program commands, the program carries them out and tells Pally what happened. So Pally works step by step until it is done. When there were more steps, a list of what happened on your computer appears at the bottom of the conversation.
 

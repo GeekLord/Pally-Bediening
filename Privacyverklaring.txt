@@ -21,6 +21,9 @@ Wat niet gebeurt
 - Er is geen eigen server tussen jou en Pally.
 - Het programma verzamelt geen statistieken en toont geen reclame.
 
+Links maken
+Vraag je Pally om een link naar een bestand of map in je Dropbox, dan maakt de Dropbox-app op je computer die link. Iedereen die de link heeft, kan het bestand openen. Het programma maakt de link korter met TinyURL (tinyurl.com): TinyURL krijgt dan de Dropbox-link te zien, verder niets. De link gaat naar Pally, zodat Pally hem kan doorsturen.
+
 Mail naar de maker
 Kies je in het menu Help voor Mail naar de maker, dan opent je eigen mailprogramma. Je bepaalt zelf wat je stuurt.
 

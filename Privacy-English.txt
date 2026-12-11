@@ -21,6 +21,9 @@ What does not happen
 - There is no server of the maker between you and Pally.
 - The program collects no statistics and shows no advertising.
 
+Making links
+When you ask Pally for a link to a file or folder in your Dropbox, the Dropbox app on your computer makes that link. Anyone who has the link can open the file. The program makes the link shorter with TinyURL (tinyurl.com): TinyURL then sees the Dropbox link, nothing else. The link goes to Pally, so Pally can pass it on.
+
 Email the maker
 When you choose Email the maker in the Help menu, your own email program opens. You decide what you send.
 
