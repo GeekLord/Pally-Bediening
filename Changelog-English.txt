@@ -1,5 +1,12 @@
 ﻿Changes in Pally Bediening
 
+Version 0.0.0.3 (11 December 2026), test version
+- Requests through WhatsApp: if Pally goes quiet in the middle of a task, the program asks Pally up to three times to continue.
+- If a task does not fully work, the program tells Pally honestly which steps failed, so Pally does not say it worked.
+- The program now also finds windows that belong to another window, such as Save As in Notepad.
+- The program asks Pally more clearly to send the result in WhatsApp.
+- The log now shows what Pally sends back when the answer is empty.
+
 Version 0.0.0.2 (11 December 2026), test version
 - Pally now only uses the new address (api.app.pally.com). Linking works again.
 - Requests through WhatsApp and questions on the computer work again: Pally now accepts at most 8,000 characters per message. The program now sends a longer message in parts.

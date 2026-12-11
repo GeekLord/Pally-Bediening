@@ -1,6 +1,6 @@
 [package]
 name = "pally-bediening"
-version = "0.0.2"
+version = "0.0.3"
 edition = "2021"
 authors = ["Jaap Wortel"]
 description = "Pally Bediening: je computer besturen met Pally, ook vanuit WhatsApp"

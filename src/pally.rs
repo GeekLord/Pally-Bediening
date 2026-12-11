@@ -553,7 +553,12 @@ fn tool(k: &mut Koppeling, naam: &str, args: Value) -> Result<Antwoord, McpFout>
     if r["isError"].as_bool() == Some(true) {
         return Err(McpFout::Anders(format!("{}{}", t("Pally zegt: ", "Pally says: "), zonder_briefje(&tekst))));
     }
-    Ok(lees_antwoord(r.get("structuredContent"), &tekst))
+    let a = lees_antwoord(r.get("structuredContent"), &tekst);
+    // [P08] Leeg antwoord: opschrijven wat Pally precies stuurde (11 dec 2026, om lege antwoorden te begrijpen).
+    if a.klaar && a.tekst.trim().is_empty() {
+        basis::schrijf(&format!("Pally gaf een leeg antwoord ({}). Wat Pally stuurde: {}", naam, basis::kort(&r.to_string(), 1500)));
+    }
+    Ok(a)
 }
 
 /// Pally geeft het antwoord op drie manieren (4 dec 2026 gezien in Maatje):

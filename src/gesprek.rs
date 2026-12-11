@@ -217,6 +217,7 @@ impl Gesprek {
         basis::schrijf(&format!("{}{}", if herkomst == Herkomst::OpAfstand { "Vraag via WhatsApp: " } else { "Vraag: " }, vraag));
         let mut bericht = if besturen { format!("{}\nTHE USER'S REQUEST:\n{}", uitleg(herkomst), vraag) } else { vraag.to_string() };
         let mut ronde = 1;
+        let mut aangespoord = 0;
         loop {
             (self.melding)(&if ronde == 1 { t("Ik vraag het aan Pally.", "I'm asking Pally.") } else { t("Pally denkt na.", "Pally is thinking.") });
             let Some(antwoord) = self.stuur(&bericht)? else {
@@ -234,9 +235,26 @@ impl Gesprek {
                 laatste = r.tekst.clone();
             }
             if r.opdrachten.is_empty() {
+                // [G05] Pally sluit een beurt soms stil af ("ended_quietly", 11 dec 2026), en zegt het de gebruiker dan
+                // alleen in WhatsApp. Dan tot 3 keer vragen om de opdrachten aan het programma terug te geven.
+                if r.tekst.is_empty() && besturen && aangespoord < 3 {
+                    aangespoord += 1;
+                    basis::schrijf(&format!("Pally bleef stil; ik vraag Pally opnieuw om de opdrachten ({} van 3).", aangespoord));
+                    bericht = "[Pally Bediening] You ended your turn without a reply to me. I am the program on the user's computer and I can only do \
+something when you reply to ME here. Telling the user in WhatsApp is not enough. Please reply now with the <computer> commands for the user's request above \
+(see my earlier message with HOW, RULES and COMMANDS). If there is really nothing to do, reply with a short text for the user."
+                        .to_string();
+                    ronde += 1;
+                    continue;
+                }
                 if r.tekst.is_empty() {
                     laatste = t("Pally gaf een leeg antwoord.", "Pally gave an empty answer.");
                     (self.toon)(Wie::Pally, &laatste);
+                    if besturen && ronde > 1 {
+                        // Midden in een opdracht stil: eerlijk melden dat het niet af is (niet doen alsof het lukte).
+                        basis::schrijf("Pally bleef stil voordat de opdracht af was.");
+                        return Err(t("Pally gaf geen antwoord meer voordat de opdracht af was. De opdracht is NIET helemaal gedaan: alleen de stappen in de lijst zijn gedaan, en stappen met ERROR zijn mislukt.", "Pally stopped replying before the task was finished. The task is NOT complete: only the steps in the list were done, and steps marked ERROR did not work."));
+                    }
                 }
                 basis::schrijf(&format!("Pally: {}", laatste));
                 return Ok(Some(laatste));
@@ -291,7 +309,7 @@ impl Gesprek {
                                 "ERROR: the program had an internal error with this command.".into()
                             }
                         };
-                        gedaan.push(wat.clone());
+                        gedaan.push(if uitkomst.starts_with("ERROR") { format!("{} -> {}", wat, kort(&uitkomst, 150)) } else { wat.clone() });
                         // Wat er getypt wordt, komt niet in het logboek (afspraak).
                         let log_uitkomst = if matches!(actie.naam, "type_text" | "set_field" | "write_clipboard" | "read_clipboard") { kort(&uitkomst, 60) } else { kort(&uitkomst, 300) };
                         let log_wat = if matches!(actie.naam, "type_text" | "set_field" | "write_clipboard") { actie.naam.to_string() } else { wat.clone() };
@@ -439,7 +457,13 @@ pub fn afstand_klaar(opdracht: &str, uitkomst: &Result<Option<String>, String>, 
             s.push_str(&format!("- {}\n", g));
         }
     }
-    s.push_str(&format!("If you can, tell the user this result in WhatsApp, in {}. Reply to me with just OK.", if engels() { "English" } else { "Dutch" }));
+    // [A03] Jaap (11 dec 2026): de uitkomst kwam niet terug in WhatsApp. Daarom duidelijk vragen om het bericht te sturen.
+    s.push_str(&format!(
+        "IMPORTANT: the user is waiting in their WhatsApp chat with you and does not see this message. \
+Send the user a message in that chat NOW with this result, in short plain {} (what was done, and where a file is saved). \
+Do not only reply to me. After you have sent it, reply to me with: SENT.",
+        if engels() { "English" } else { "Dutch" }
+    ));
     s
 }
 

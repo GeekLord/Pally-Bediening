@@ -318,7 +318,11 @@ fn werker(rx: mpsc::Receiver<Taak>) {
                             if let Err(e) = &r {
                                 basis::schrijf(&format!("Opdracht via WhatsApp mislukt; Pally laat het je weten: {}", e));
                             }
-                            let _ = pally::Pally.stuur(&gesprek::afstand_klaar(&o, &r, &gedaan), &s, &|_| {});
+                            match pally::Pally.stuur(&gesprek::afstand_klaar(&o, &r, &gedaan), &s, &|_| {}) {
+                                Ok(Some(a)) => basis::schrijf(&format!("Uitkomst aan Pally gegeven; Pally antwoordt: {}", basis::kort(&a, 300))),
+                                Ok(None) => {}
+                                Err(e) => basis::schrijf(&format!("Uitkomst aan Pally geven lukte niet: {}", e)),
+                            }
                         }
                     }
                     Ok(None) => {}

@@ -13,7 +13,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 
 /// Jaaps versienummer (vier delen). Cargo.toml heeft 0.0.1 (Cargo wil drie delen).
-pub const VERSIE: &str = "0.0.0.2";
+pub const VERSIE: &str = "0.0.0.3";
 pub const NAAM: &str = "Pally Bediening";
 pub const MAKER_MAIL: &str = "jaap.wortel@gmail.com";
 

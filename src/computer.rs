@@ -280,6 +280,23 @@ pub fn alle_vensters() -> Vec<HWND> {
     v
 }
 
+/// Zichtbare vensters met een titel die bij een ander venster horen: dialoogvensters zoals "Opslaan als".
+fn dialoogvensters() -> Vec<HWND> {
+    unsafe extern "system" fn elk(h: HWND, l: LPARAM) -> BOOL {
+        let v = &mut *(l.0 as *mut Vec<HWND>);
+        let eigenaar = GetWindow(h, GW_OWNER).map(|o| !o.0.is_null()).unwrap_or(false);
+        if eigenaar && IsWindowVisible(h).as_bool() && !titel(h).is_empty() && !is_eigen(h) {
+            v.push(h);
+        }
+        true.into()
+    }
+    let mut v: Vec<HWND> = vec![];
+    unsafe {
+        let _ = EnumWindows(Some(elk), LPARAM(&mut v as *mut _ as isize));
+    }
+    v
+}
+
 fn vensters() -> String {
     let voor = doel();
     let mut s = String::new();
@@ -326,7 +343,8 @@ pub fn vind_venster(naam: &str, verplicht: bool) -> Result<HWND, String> {
     }
     let z = naam.trim().to_lowercase();
     let mut beste = (0, HWND::default());
-    for h in alle_vensters() {
+    // Ook vensters die bij een ander venster horen (zoals "Opslaan als" van Kladblok), 11 dec 2026.
+    for h in alle_vensters().into_iter().chain(dialoogvensters()) {
         let tt = titel(h).to_lowercase();
         let p = proces_naam(proces_van(h)).to_lowercase();
         let score = if tt == z {
