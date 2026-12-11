@@ -609,6 +609,74 @@ pub fn zonder_briefje(tekst: &str) -> String {
     re.replace_all(tekst, "\n\n").trim().to_string()
 }
 
+/// [P07] Zoveel tekens mag één deel zijn (Pally: 1 tot 8000; ruimte voor de kop van een deel).
+const DEEL_MAX: usize = 7000;
+
+/// Een lange tekst in delen van hooguit DEEL_MAX tekens, het liefst op het einde van een regel. Nooit een leeg deel.
+fn in_delen(tekst: &str) -> Vec<String> {
+    let tekst = if tekst.trim().is_empty() { "(empty)" } else { tekst };
+    if tekst.chars().count() <= 7900 {
+        return vec![tekst.to_string()];
+    }
+    let mut delen = vec![];
+    let mut huidig = String::new();
+    let mut lengte = 0;
+    for regel in tekst.split_inclusive('\n') {
+        let mut regel = regel;
+        let mut rl = regel.chars().count();
+        // Een regel die zelf te lang is, in stukken.
+        while rl > DEEL_MAX {
+            if lengte > 0 {
+                delen.push(std::mem::take(&mut huidig));
+                lengte = 0;
+            }
+            let knip = regel.char_indices().nth(DEEL_MAX).map(|(i, _)| i).unwrap_or(regel.len());
+            delen.push(regel[..knip].to_string());
+            regel = &regel[knip..];
+            rl = regel.chars().count();
+        }
+        if lengte + rl > DEEL_MAX && lengte > 0 {
+            delen.push(std::mem::take(&mut huidig));
+            lengte = 0;
+        }
+        huidig.push_str(regel);
+        lengte += rl;
+    }
+    if !huidig.trim().is_empty() {
+        delen.push(huidig);
+    }
+    delen.retain(|d| !d.trim().is_empty());
+    delen
+}
+
+/// Eén bericht naar Pally sturen en wachten op het antwoord (None = gestopt).
+fn een_bericht(k: &mut Koppeling, nm: &Namen, tekst: &str, stop: &AtomicBool, bezig: &dyn Fn(&str)) -> Result<Option<String>, McpFout> {
+    let mut a = tool(k, &nm.stuur, json!({ nm.stuur_arg.clone(): tekst }))?;
+    let begin = Instant::now();
+    let mut gemeld = false;
+    while !a.klaar {
+        let Some(id) = a.turn_id.clone() else { break };
+        for _ in 0..25 {
+            if stop.load(Ordering::SeqCst) {
+                return Ok(None);
+            }
+            std::thread::sleep(Duration::from_millis(200));
+        }
+        if !gemeld && begin.elapsed() > Duration::from_secs(20) {
+            bezig(&t("Pally is nog bezig. Ik zeg het als het antwoord er is.", "Pally is still working on it. I'll tell you when the answer is in."));
+            gemeld = true;
+        }
+        if begin.elapsed() > Duration::from_secs(600) {
+            return Err(McpFout::Anders(t(
+                "Pally heeft na 10 minuten nog geen antwoord. Misschien stuurt Pally het later in je Pally-chat.",
+                "Pally still has no answer after 10 minutes. Pally may send it to your Pally chat later.",
+            )));
+        }
+        a = tool(k, &nm.check, json!({ nm.check_arg.clone(): id }))?;
+    }
+    Ok(Some(a.tekst.trim().to_string()))
+}
+
 /// Pally zelf.
 pub struct Pally;
 
@@ -622,30 +690,27 @@ impl Bron for Pally {
                 begin(&mut k)?;
             }
             let nm = namen(&mut k);
-            let mut a = tool(&mut k, &nm.stuur, json!({ nm.stuur_arg.clone(): tekst }))?;
-            let begin = Instant::now();
-            let mut gemeld = false;
-            while !a.klaar {
-                let Some(id) = a.turn_id.clone() else { break };
-                for _ in 0..25 {
-                    if stop.load(Ordering::SeqCst) {
-                        return Ok(None);
-                    }
-                    std::thread::sleep(Duration::from_millis(200));
+            // [P07] Pally neemt hooguit 8000 tekens per bericht (11 dec 2026). Langer: in delen sturen.
+            let delen = in_delen(tekst);
+            let n = delen.len();
+            let mut laatste = None;
+            for (i, deel) in delen.iter().enumerate() {
+                let bericht = if n == 1 {
+                    deel.clone()
+                } else if i + 1 < n {
+                    format!("[Pally Bediening] PART {} OF {} of one long message. Do not act on it yet and do not message the user. Reply with just: OK\n\n{}", i + 1, n, deel)
+                } else {
+                    format!("[Pally Bediening] PART {} OF {} (the last part). The earlier parts are in my previous messages. Now handle the whole message.\n\n{}", n, n, deel)
+                };
+                if n > 1 {
+                    basis::schrijf(&format!("Lang bericht: deel {} van {} naar Pally.", i + 1, n));
                 }
-                if !gemeld && begin.elapsed() > Duration::from_secs(20) {
-                    bezig(&t("Pally is nog bezig. Ik zeg het als het antwoord er is.", "Pally is still working on it. I'll tell you when the answer is in."));
-                    gemeld = true;
+                match een_bericht(&mut k, &nm, &bericht, stop, bezig)? {
+                    None => return Ok(None),
+                    Some(a) => laatste = Some(a),
                 }
-                if begin.elapsed() > Duration::from_secs(600) {
-                    return Err(McpFout::Anders(t(
-                        "Pally heeft na 10 minuten nog geen antwoord. Misschien stuurt Pally het later in je Pally-chat.",
-                        "Pally still has no answer after 10 minutes. Pally may send it to your Pally chat later.",
-                    )));
-                }
-                a = tool(&mut k, &nm.check, json!({ nm.check_arg.clone(): id }))?;
             }
-            Ok(Some(a.tekst.trim().to_string()))
+            Ok(laatste)
         })();
         match res {
             Ok(x) => Ok(x),
@@ -672,5 +737,20 @@ mod proef {
         let a = lees_antwoord(None, r#"{"status":"done","reply":"Hoi","other_messages":["x"]}"#);
         assert!(a.klaar && a.tekst.starts_with("Hoi"));
         assert_eq!(url_dec("a%20b+c"), "a b c");
+    }
+
+    #[test]
+    fn delen() {
+        assert_eq!(in_delen("kort"), vec!["kort".to_string()]);
+        assert_eq!(in_delen("  "), vec!["(empty)".to_string()]);
+        let lang: String = (0..600).map(|i| format!("regel {} met wat tekst erin é\n", i)).collect();
+        let d = in_delen(&lang);
+        assert!(d.len() > 1);
+        assert!(d.iter().all(|x| x.chars().count() <= DEEL_MAX && !x.trim().is_empty()));
+        assert_eq!(d.concat(), lang);
+        let een_regel = "é".repeat(20000);
+        let d = in_delen(&een_regel);
+        assert!(d.iter().all(|x| x.chars().count() <= DEEL_MAX));
+        assert_eq!(d.concat(), een_regel);
     }
 }

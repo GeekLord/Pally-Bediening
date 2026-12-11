@@ -1,5 +1,9 @@
 ﻿Wijzigingen in Pally Bediening
 
+Versie 0.0.0.2 (11 december 2026), testversie
+- Pally gebruikt nu alleen het nieuwe adres (api.app.pally.com). Koppelen werkt weer.
+- Opdrachten via WhatsApp en vragen op de computer werken weer: Pally neemt sinds kort hooguit 8000 tekens per bericht. Een langer bericht stuurt het programma nu in delen.
+
 Versie 0.0.0.1 (december 2026), testversie
 - Helemaal nieuw gemaakt in Rust: sneller en zonder extra onderdelen.
 - Met Pally praten op je computer, helemaal met het toetsenbord; antwoorden worden voorgelezen.

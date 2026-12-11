@@ -9,7 +9,7 @@ Voor iedereen (niet alleen Jaap). Werkt met JAWS, NVDA en Verteller, helemaal me
 
 ## Afspraken
 
-- Versie staat in `src/basis.rs` (VERSIE), `app.manifest` en `Cargo.toml`. Nu 0.0.0.1. NIET ophogen tot Jaap het zegt (7 dec 2026).
+- Versie staat in `src/basis.rs` (VERSIE), `app.manifest` en `Cargo.toml`. Nu 0.0.0.2 (Jaap gaf op 11 dec 2026 toestemming). Verder NIET ophogen tot Jaap het zegt.
 - Jaap verspreidt het programma nog niet: eerst test hij zelf.
 - Bij elke wijziging: `Handleiding.txt`, `Manual-English.txt`, `Wijzigingen.txt`, `Changelog-English.txt` bijwerken (twee talen).
   Nieuwe teksten in de code altijd met `t("nl", "en")`. Geen foutcodes of "error" in meldingen: gewone taal (techniek naar het logboek).

@@ -1,5 +1,9 @@
 ﻿Changes in Pally Bediening
 
+Version 0.0.0.2 (11 December 2026), test version
+- Pally now only uses the new address (api.app.pally.com). Linking works again.
+- Requests through WhatsApp and questions on the computer work again: Pally now accepts at most 8,000 characters per message. The program now sends a longer message in parts.
+
 Version 0.0.0.1 (December 2026), test version
 - Completely rebuilt in Rust: faster and without extra components.
 - Talk with Pally on your computer, entirely with the keyboard; answers are read aloud.
