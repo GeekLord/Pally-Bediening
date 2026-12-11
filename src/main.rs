@@ -156,6 +156,22 @@ fn zelftest(uit: &str) -> bool {
     let a = gesprek::afstand_lees("<task confirmed=\"yes\">open Word</task>", &mut recent);
     check("WhatsApp not twice", a.bevestigd.is_empty(), String::new());
 
+    // Safe remote mode: open yes, delete no
+    basis::zet("afstandtoestemming", "veilig");
+    let open = computer::zoek("open_program").expect("open_program");
+    let del = computer::zoek("delete").expect("delete");
+    let wait = computer::zoek("wait").expect("wait");
+    check("remote safe open", gesprek::mag_op_afstand(open), String::new());
+    check("remote safe wait", gesprek::mag_op_afstand(wait), String::new());
+    check("remote safe no delete", !gesprek::mag_op_afstand(del), String::new());
+    basis::zet("afstandtoestemming", "wijzigingen");
+    check("remote changes allow delete", gesprek::mag_op_afstand(del), String::new());
+    check("remote changes block power", !gesprek::mag_op_afstand(computer::zoek("power").expect("power")), String::new());
+
+    // File name patterns must not hang on many stars
+    check("pattern match", computer::past("brief.docx", "*.docx"), String::new());
+    check("pattern too many stars", !computer::past("bestand.txt", &"*".repeat(20)), String::new());
+
     // On the sign-in screen only a few commands
     gesprek::INLOGSCHERM.store(true, std::sync::atomic::Ordering::SeqCst);
     let r = gesprek::lees("<computer>{\"action\": \"delete\", \"path\": \"C:\\\\x\"}</computer><computer>{\"action\": \"sign_in\"}</computer>");

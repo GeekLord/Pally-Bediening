@@ -66,11 +66,12 @@ fn maak_link(g: &Gegevens) -> Uitkomst {
     }
     let map = p.parent().map(|m| m.to_string_lossy().to_string()).unwrap_or_default();
     let naam = p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
-    // First save the user's clipboard and restore it afterwards.
+    // Save the user's clipboard text and restore it afterwards. Do not Clear first: that
+    // would erase non-text clipboard data and disturb screen readers that use the clipboard.
     let script = r#"
 Add-Type -AssemblyName System.Windows.Forms
-$oud = [System.Windows.Forms.Clipboard]::GetText()
-[System.Windows.Forms.Clipboard]::Clear()
+$oud = ''
+try { $oud = [System.Windows.Forms.Clipboard]::GetText() } catch {}
 $sh = New-Object -ComObject Shell.Application
 $i = $sh.Namespace($env:PB_MAP).ParseName($env:PB_NAAM)
 if ($i -eq $null) { 'FOUT: niet gevonden'; exit }
@@ -78,8 +79,15 @@ $v = $i.Verbs() | Where-Object { $n = $_.Name.Replace('&','').ToLower(); $n -mat
 if ($v -eq $null) { 'FOUT: geen optie'; exit }
 $v.DoIt()
 $t = ''
-for ($k = 0; $k -lt 40; $k++) { Start-Sleep -Milliseconds 500; $t = [System.Windows.Forms.Clipboard]::GetText(); if ($t -like 'http*') { break } }
-if ($oud) { [System.Windows.Forms.Clipboard]::SetText($oud) } else { [System.Windows.Forms.Clipboard]::Clear() }
+for ($k = 0; $k -lt 40; $k++) {
+  Start-Sleep -Milliseconds 500
+  try { $t = [System.Windows.Forms.Clipboard]::GetText() } catch { $t = '' }
+  if ($t -like 'http*' -and $t -ne $oud) { break }
+}
+try {
+  if ($oud) { [System.Windows.Forms.Clipboard]::SetText($oud) }
+  elseif ($t -like 'http*') { [System.Windows.Forms.Clipboard]::Clear() }
+} catch {}
 'LINK: ' + $t
 "#;
     let uit = std::process::Command::new("powershell.exe")

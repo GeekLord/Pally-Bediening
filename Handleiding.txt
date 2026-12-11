@@ -86,7 +86,7 @@ Zo zet je het aan:
 
 Daarna kun je in WhatsApp zeggen of typen: "Neem mijn computer over en open Word." Pally herhaalt eerst wat Pally begrepen heeft en vraagt of het klopt. Pas als jij ja zegt of typt, doet je computer het. Het programma controleert dat ook zelf: een opdracht zonder jouw ja voert het niet uit. Als het klaar is, vertelt Pally je hoe het ging.
 
-In het menu WhatsApp kies je ook hoe vaak het programma kijkt (standaard elke minuut) en wat op afstand mag (standaard: wel wijzigingen, niets gevaarlijks). Op afstand vraagt het programma geen toestemming op het scherm, want je zit er waarschijnlijk niet achter.
+In het menu WhatsApp kies je ook hoe vaak het programma kijkt (standaard elke minuut) en wat op afstand mag (standaard: wel wijzigingen, niets gevaarlijks). Er is ook "Veilig: kijken en openen": dan mag Pally op afstand alleen kijken en programma's of bestanden openen, niet typen of wissen. Op afstand vraagt het programma geen toestemming op het scherm, want je zit er waarschijnlijk niet achter.
 
 De computer moet aan staan en Pally Bediening moet draaien (ook op de achtergrond is goed).
 Lukt een opdracht niet, of lukt een geplande opdracht niet terwijl je weg bent, dan laat Pally je dat in WhatsApp weten, met de reden.

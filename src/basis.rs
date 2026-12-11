@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 use std::io::Write;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Mutex;
+use std::sync::{Mutex, MutexGuard};
 
 /// Jaap's version number (four parts). Cargo.toml has 0.0.1 (Cargo wants three parts).
 pub const VERSIE: &str = "0.0.0.4";
@@ -75,12 +75,12 @@ static EIGEN_MAP: Mutex<Option<PathBuf>> = Mutex::new(None);
 
 /// For the self-test: a private folder instead of %APPDATA%\Pally Bediening.
 pub fn zet_eigen_map(p: PathBuf) {
-    *EIGEN_MAP.lock().unwrap() = Some(p);
-    *INSTELLINGEN.lock().unwrap() = None;
+    *slot(&EIGEN_MAP) = Some(p);
+    *slot(&INSTELLINGEN) = None;
 }
 
 pub fn eigen_map() -> PathBuf {
-    let m = EIGEN_MAP.lock().unwrap().clone().unwrap_or_else(|| {
+    let m = slot(&EIGEN_MAP).clone().unwrap_or_else(|| {
         let basis = std::env::var("APPDATA").unwrap_or_else(|_| ".".into());
         PathBuf::from(basis).join(NAAM)
     });
@@ -92,12 +92,17 @@ pub fn eigen_map() -> PathBuf {
 
 static INSTELLINGEN: Mutex<Option<BTreeMap<String, String>>> = Mutex::new(None);
 
+/// Lock a mutex without crashing if a previous holder panicked (recover the poisoned lock).
+pub fn slot<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 fn instellingen_pad() -> PathBuf {
     eigen_map().join("instellingen.txt")
 }
 
 fn met_instellingen<R>(f: impl FnOnce(&mut BTreeMap<String, String>) -> R) -> R {
-    let mut g = INSTELLINGEN.lock().unwrap();
+    let mut g = slot(&INSTELLINGEN);
     if g.is_none() {
         let mut m = BTreeMap::new();
         if let Ok(s) = std::fs::read_to_string(instellingen_pad()) {
@@ -167,7 +172,7 @@ pub fn logboek_pad() -> PathBuf {
 }
 
 pub fn schrijf(tekst: &str) {
-    let _g = LOG_SLOT.lock().unwrap();
+    let _g = slot(&LOG_SLOT);
     let pad = logboek_pad();
     if let Ok(m) = std::fs::metadata(&pad) {
         if m.len() > 2 * 1024 * 1024 {

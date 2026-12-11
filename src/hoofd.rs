@@ -930,6 +930,7 @@ fn maak_menu(v: &Venster) {
                         "wijzigingen",
                         vec![
                             (t("Alleen &kijken", "Only &looking"), "lezen"),
+                            (t("&Veilig: kijken en openen (geen typen of wissen)", "&Safe: look and open (no typing or deleting)"), "veilig"),
                             (t("Ook &wijzigingen, niet gevaarlijk (aangeraden)", "Also &changes, nothing dangerous (recommended)"), "wijzigingen"),
                             (t("&Alles", "&Everything"), "alles"),
                         ],

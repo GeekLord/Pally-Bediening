@@ -86,7 +86,7 @@ To turn it on:
 
 After that you can say or type in WhatsApp: "Take over my computer and open Word." Pally first repeats what it understood and asks whether that is right. Only when you say or type yes does your computer do it. The program checks this itself too: it does not carry out a request without your yes. When it is done, Pally tells you how it went.
 
-In the WhatsApp menu you also choose how often the program checks (every minute by default) and what is allowed from a distance (by default: changes, nothing dangerous). From a distance the program does not ask permission on the screen, because you are probably not at the computer.
+In the WhatsApp menu you also choose how often the program checks (every minute by default) and what is allowed from a distance (by default: changes, nothing dangerous). There is also "Safe: look and open": then from a distance Pally may only look and open programs or files, not type or delete. From a distance the program does not ask permission on the screen, because you are probably not at the computer.
 
 The computer must be on and Pally Bediening must be running (in the background is fine).
 If a request does not work, or a planned request does not work while you are away, Pally tells you so in WhatsApp, with the reason.
