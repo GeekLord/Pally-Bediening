@@ -4,6 +4,9 @@ Version 0.0.0.4 (11 December 2026), test version
 - New: make a short link to a file or folder in your Dropbox. For example, ask through WhatsApp: find the file report.pdf and send Marie a link. Pally Bediening finds the file, lets the Dropbox app make a link, makes it shorter with TinyURL and gives it to Pally. Anyone with the link can open the file.
 - The privacy statement now also mentions TinyURL.
 - For developers: code comments, README, CLAUDE.md and the build workflow are now in English. The program itself stays Dutch and English as before.
+- WhatsApp: new choice "Safe: look and open" (no typing or deleting from a distance).
+- Short Dropbox link: the clipboard is no longer cleared first; your old text is kept for screen readers.
+- More robust: clipboard contents are not logged; a search with too many stars no longer hangs; a poisoned lock in the code is recovered.
 
 Version 0.0.0.3 (11 December 2026), test version
 - Requests through WhatsApp: if Pally goes quiet in the middle of a task, the program asks Pally up to three times to continue.

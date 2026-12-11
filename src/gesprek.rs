@@ -99,6 +99,7 @@ pub fn uitleg(herkomst: Herkomst) -> String {
         s.push_str(match basis::lees("afstandtoestemming", "wijzigingen").as_str() {
             "alles" => "All commands are allowed.\n",
             "lezen" => "Only commands that look (no changes) are allowed from a distance.\n",
+            "veilig" | "safe" => "Only looking, opening programs/files/websites, focusing windows, Explorer, volume, media and say are allowed from a distance. No typing, clicking, writing, deleting or dangerous commands.\n",
             _ => "Commands run_command, power, start_process, interact_with_process and kill_process are not allowed from a distance.\n",
         });
         s.push_str("- When you are finished, the program sends you the result, so you can tell the user in WhatsApp.\n");
@@ -183,12 +184,25 @@ pub fn moet_vragen(r: Risico) -> bool {
     }
 }
 
-/// Is this allowed from a distance (via WhatsApp)?
-pub fn mag_op_afstand(r: Risico) -> bool {
+/// Actions allowed in the "safe" remote mode (plus every Lezen action).
+const VEILIG_AFSTAND: &[&str] = &[
+    "open_program",
+    "open_file",
+    "open_website",
+    "focus_window",
+    "show_in_explorer",
+    "say",
+    "media",
+    "volume",
+];
+
+/// Is this command allowed from a distance (via WhatsApp)?
+pub fn mag_op_afstand(a: &Actie) -> bool {
     match basis::lees("afstandtoestemming", "wijzigingen").as_str() {
         "alles" => true,
-        "lezen" => r == Risico::Lezen,
-        _ => r != Risico::Gevaarlijk,
+        "lezen" => a.risico == Risico::Lezen,
+        "veilig" | "safe" => a.risico == Risico::Lezen || VEILIG_AFSTAND.iter().any(|n| a.naam.eq_ignore_ascii_case(n)),
+        _ => a.risico != Risico::Gevaarlijk,
     }
 }
 
@@ -274,7 +288,7 @@ something when you reply to ME here. Telling the user in WhatsApp is not enough.
                     let mut mag = true;
                     let mut uitkomst = String::new();
                     if herkomst == Herkomst::OpAfstand {
-                        if !mag_op_afstand(actie.risico) {
+                        if !mag_op_afstand(actie) {
                             mag = false;
                             uitkomst = "REFUSED: this command is not allowed from a distance (setting on the computer).".into();
                             (self.toon)(Wie::Computer, &(t("Niet gedaan (niet toegestaan op afstand): ", "Not done (not allowed from a distance): ") + &wat));
@@ -310,9 +324,17 @@ something when you reply to ME here. Telling the user in WhatsApp is not enough.
                             }
                         };
                         gedaan.push(if uitkomst.starts_with("ERROR") { format!("{} -> {}", wat, kort(&uitkomst, 150)) } else { wat.clone() });
-                        // What is typed does not go into the log (agreement).
-                        let log_uitkomst = if matches!(actie.naam, "type_text" | "set_field" | "write_clipboard" | "read_clipboard") { kort(&uitkomst, 60) } else { kort(&uitkomst, 300) };
-                        let log_wat = if matches!(actie.naam, "type_text" | "set_field" | "write_clipboard") { actie.naam.to_string() } else { wat.clone() };
+                        // Typed text and clipboard contents must not go into the log (agreement).
+                        let log_wat = if matches!(actie.naam, "type_text" | "set_field" | "write_clipboard" | "read_clipboard") {
+                            actie.naam.to_string()
+                        } else {
+                            wat.clone()
+                        };
+                        let log_uitkomst = if matches!(actie.naam, "type_text" | "set_field" | "write_clipboard" | "read_clipboard") {
+                            if uitkomst.starts_with("OK") { "OK (content not logged)".into() } else { kort(&uitkomst, 60) }
+                        } else {
+                            kort(&uitkomst, 300)
+                        };
                         basis::schrijf(&format!("Done: {}\n{}", log_wat, log_uitkomst));
                     } else if self.gestopt() && uitkomst.is_empty() {
                         uitkomst = "Not done (the user stopped).".into();

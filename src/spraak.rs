@@ -42,7 +42,7 @@ pub fn zeg_zonder_log(tekst: &str) {
         std::thread::Builder::new().name("spraak".into()).spawn(move || spraak_draad(rx)).expect("spraakdraad");
         Mutex::new(tx)
     });
-    let _ = tx.lock().unwrap().send(tekst.to_string());
+    let _ = crate::basis::slot(tx).send(tekst.to_string());
 }
 
 /// Is a window of this program in front?

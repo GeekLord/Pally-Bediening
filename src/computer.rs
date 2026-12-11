@@ -1273,18 +1273,28 @@ pub fn tijd(t: std::io::Result<std::time::SystemTime>) -> String {
 }
 
 /// A simple pattern with * and ? (case does not matter).
+/// Limits length and stars so a pathological pattern cannot hang the program.
 pub fn past(naam: &str, patroon: &str) -> bool {
-    fn p(n: &[char], q: &[char]) -> bool {
+    if naam.len() > 1000 || patroon.len() > 200 {
+        return false;
+    }
+    if patroon.chars().filter(|c| *c == '*').count() > 8 {
+        return false;
+    }
+    fn p(n: &[char], q: &[char], diepte: usize) -> bool {
+        if diepte > 64 {
+            return false;
+        }
         match q.first() {
             None => n.is_empty(),
-            Some('*') => (0..=n.len()).any(|i| p(&n[i..], &q[1..])),
-            Some('?') => !n.is_empty() && p(&n[1..], &q[1..]),
-            Some(c) => !n.is_empty() && n[0] == *c && p(&n[1..], &q[1..]),
+            Some('*') => (0..=n.len()).any(|i| p(&n[i..], &q[1..], diepte + 1)),
+            Some('?') => !n.is_empty() && p(&n[1..], &q[1..], diepte + 1),
+            Some(c) => !n.is_empty() && n[0] == *c && p(&n[1..], &q[1..], diepte + 1),
         }
     }
     let n: Vec<char> = naam.to_lowercase().chars().collect();
     let q: Vec<char> = patroon.to_lowercase().chars().collect();
-    p(&n, &q)
+    p(&n, &q, 0)
 }
 
 fn bestanden(map: &str, patroon: &str) -> Uitkomst {
