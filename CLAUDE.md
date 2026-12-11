@@ -12,8 +12,9 @@ For everyone (not only Jaap). Works with JAWS, NVDA and Narrator, fully with the
 
 - Version is in `src/basis.rs` (VERSIE), `app.manifest` and `Cargo.toml`. Currently 0.0.0.4 (Jaap approved on 11 Dec 2026). Do NOT bump until Jaap says so.
 - Jaap is not distributing the program yet: he tests it himself first.
-- On every change: update `Handleiding.txt`, `Manual-English.txt`, `Wijzigingen.txt`, `Changelog-English.txt` (both languages).
+- On every change: update `Handleiding.md`, `Manual-English.md`, `Wijzigingen.md`, `Changelog-English.md` (both languages).
   New user-facing strings in code always with `t("nl", "en")`. No error codes or the word "error" in user messages: plain language (technical detail goes to the log).
+  In-app Help shows Markdown as plain text via `basis::md_naar_tekst` (no "#" spoken by the screen reader).
 - Log: never keys, passwords or typed text. The Windows password never goes to Pally or WhatsApp.
 - No Edge/WebView2; browser = Firefox. Never bypass Defender or Windows security prompts.
 - Save build minutes: batch changes, one push. No PR unless Jaap asks (or the current task explicitly requests a PR for review).
@@ -44,7 +45,7 @@ For everyone (not only Jaap). Works with JAWS, NVDA and Narrator, fully with the
   winsta0\winlogon; named pipe with SDDL, only the same exe (SHA-256). On the sign-in screen only a few actions (OP_INLOGSCHERM).
   Without a Windows password: Enter only. Admin prompts (consent.exe) only if the setting `beheerdersvragen` is on.
 - `beheer.rs`: task "Pally Bediening" (HighestAvailable) to start as administrator; `--verwijder-alles` on uninstall.
-- `bijwerken.rs`: UPDATE_ADRES = Jaap's Dropbox folder "/Updates van mijn programma's/Pally Bediening Update" (link given 7 Dec 2026; do not copy or rename the folder). Contains PallyBediening.exe (signed), versie.txt, Wijzigingen.txt, Changelog-English.txt.
+- `bijwerken.rs`: UPDATE_ADRES = Jaap's Dropbox folder "/Updates van mijn programma's/Pally Bediening Update" (link given 7 Dec 2026; do not copy or rename the folder). Contains PallyBediening.exe (signed), versie.txt, Wijzigingen.txt, Changelog-English.txt (update package still uses those .txt names on Dropbox; the repo docs for the app/installer are the `.md` files).
   Update only if WinVerifyTrust succeeds and the signer's SHA1 is Jaap's.
 - `hoofd.rs`: main window, owner-drawn chat bubbles (LBS_OWNERDRAWVARIABLE + LBS_HASSTRINGS, the screen reader reads the text),
   context menu, status as live region, Alt+F4 = Yes/No/Cancel, Ctrl+Alt+P.

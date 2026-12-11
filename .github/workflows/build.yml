@@ -19,6 +19,7 @@ on:
       - 'icons/**'
       - 'installer/**'
       - '*.txt'
+      - '*.md'
       - 'tools/**'
       - '.github/workflows/build.yml'
   workflow_dispatch:
@@ -161,7 +162,7 @@ jobs:
           $ErrorActionPreference = 'Stop'
           Get-Process PallyBediening -ErrorAction SilentlyContinue | Stop-Process -Force
           $map = New-Item -ItemType Directory -Path 'installatiemap' -Force
-          Copy-Item -LiteralPath 'uit\PallyBediening.exe', 'Handleiding.txt', 'Manual-English.txt', 'Wijzigingen.txt', 'Changelog-English.txt', 'Privacyverklaring.txt', 'Privacy-English.txt' -Destination $map.FullName
+          Copy-Item -LiteralPath 'uit\PallyBediening.exe', 'Handleiding.md', 'Manual-English.md', 'Wijzigingen.md', 'Changelog-English.md', 'Privacyverklaring.md', 'Privacy-English.md' -Destination $map.FullName
           $iscc = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
           if (-not (Test-Path $iscc)) {
             choco install innosetup -y --no-progress
@@ -175,7 +176,7 @@ jobs:
           $proef = Join-Path $env:RUNNER_TEMP 'pally-proef'
           $p = Start-Process -FilePath ".\$setup" -ArgumentList @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/LANG=en', "/DIR=`"$proef`"") -PassThru -Wait
           if ($p.ExitCode -ne 0) { throw ('Install failed, code ' + $p.ExitCode) }
-          foreach ($f in @('PallyBediening.exe', 'Handleiding.txt', 'Manual-English.txt', 'Privacyverklaring.txt', 'taal.txt')) {
+          foreach ($f in @('PallyBediening.exe', 'Handleiding.md', 'Manual-English.md', 'Privacyverklaring.md', 'taal.txt')) {
             if (-not (Test-Path (Join-Path $proef $f))) { throw "After install, $f is missing." }
           }
           $p = Start-Process -FilePath (Join-Path $proef 'unins000.exe') -ArgumentList @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART') -PassThru -Wait
