@@ -1,9 +1,6 @@
-# Builds Pally Bediening (Rust) into a Windows .exe, tests it, and makes an installer.
-# Normal run (push): build, self-test, trial start, accessibility, screenshot, installer (not signed yet).
-#   Everything goes to the exe-builds branch.
-# Signing happens outside GitHub (the private key never comes here): Claude signs exe-builds/PallyBediening.exe
-#   and then starts "Run workflow" with inpakken = true. That run builds nothing, checks the fingerprint, and makes the
-#   installer with the signed exe. After that Claude also signs the installer.
+# Ordinary pushes and pull requests build artifacts only, never publish.
+# Publishing is an explicit workflow_dispatch on the default branch. Signing
+# remains external; the optional signed-EXE packaging path verifies its signer.
 name: Build Pally Bediening
 
 on:
@@ -22,15 +19,20 @@ on:
       - '*.md'
       - 'tools/**'
       - '.github/workflows/build.yml'
+  pull_request:
   workflow_dispatch:
     inputs:
       inpakken:
         description: 'Only package with the signed exe from exe-builds'
         type: boolean
         default: false
+      publish:
+        description: 'Explicitly publish this run to exe-builds (default branch only)'
+        type: boolean
+        default: false
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: bouwen-${{ github.ref }}
@@ -43,6 +45,8 @@ jobs:
       INPAKKEN: ${{ github.event.inputs.inpakken == 'true' }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Version
         shell: powershell
@@ -65,25 +69,39 @@ jobs:
         if: env.INPAKKEN != 'true'
         shell: powershell
         run: |
-          cargo build --release
+          cargo build --locked --release
           if ($LASTEXITCODE) { throw 'Build failed.' }
           New-Item -ItemType Directory -Path uit -Force | Out-Null
           Copy-Item target\release\PallyBediening.exe uit\
           $fv = (Get-Item uit\PallyBediening.exe).VersionInfo.FileVersion
           Write-Host "Version in the EXE: $fv"
 
-      - name: Fetch signed EXE from exe-builds
+      - name: Rust unit tests
+        if: env.INPAKKEN != 'true'
+        shell: powershell
+        run: |
+          cargo test --locked
+          if ($LASTEXITCODE) { throw 'Rust unit tests failed.' }
+
+      - name: Checkout signed EXE
+        if: env.INPAKKEN == 'true'
+        uses: actions/checkout@v4
+        with:
+          ref: exe-builds
+          path: signed-build
+          persist-credentials: false
+
+      - name: Verify signed EXE
         if: env.INPAKKEN == 'true'
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
-          git fetch origin exe-builds
           New-Item -ItemType Directory -Path uit -Force | Out-Null
-          cmd /c "git cat-file blob origin/exe-builds:PallyBediening.exe > uit\PallyBediening.exe"
+          Copy-Item -LiteralPath 'signed-build\PallyBediening.exe' -Destination 'uit\PallyBediening.exe'
           $s = Get-AuthenticodeSignature uit\PallyBediening.exe
           $t = if ($s.SignerCertificate) { $s.SignerCertificate.Thumbprint } else { '' }
           Write-Host ('Signature: ' + $s.Status + ', ' + $t)
-          if ($t -ne '5E9331C68A1CD3A298167478AF06CE82F4195AE1') { throw 'The exe on exe-builds is not signed with Jaap Wortel''s certificate.' }
+          if ($s.Status -ne 'Valid' -or $t -ne '5E9331C68A1CD3A298167478AF06CE82F4195AE1') { throw 'The exe on exe-builds does not have a valid signature from Jaap Wortel.' }
 
       - name: Self-test
         if: env.INPAKKEN != 'true'
@@ -127,7 +145,7 @@ jobs:
           if ($p.HasExited) { throw 'The first program stopped.' }
           $p.Kill()
           Write-Host 'Start and single instance: OK.'
-          $log = Join-Path $env:APPDATA 'Pally Bediening\logboek.txt'
+          $log = Join-Path $env:APPDATA 'Pally Bediening\logboek-v2.txt'
           if (Test-Path $log) { Get-Content -LiteralPath $log -Encoding UTF8 -Tail 40 | Write-Host }
 
       - name: Accessibility (names, Tab order and menus for the screen reader)
@@ -156,7 +174,7 @@ jobs:
           } catch { Write-Host ('No screenshot: ' + $_) }
           if (-not $p.HasExited) { $p.Kill() }
 
-      - name: Make installer and push to exe-builds
+      - name: Make and test installer
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
@@ -183,15 +201,57 @@ jobs:
           Start-Sleep -Seconds 3
           if (Test-Path (Join-Path $proef 'PallyBediening.exe')) { throw 'After uninstall, PallyBediening.exe is still there.' }
           Write-Host 'Install and uninstall: OK.'
-          Copy-Item -LiteralPath 'uit\PallyBediening.exe' -Destination 'PallyBediening.exe' -Force
+          New-Item -ItemType Directory -Path 'bouwbestanden' -Force | Out-Null
+          Copy-Item -LiteralPath 'uit\PallyBediening.exe', $setup -Destination 'bouwbestanden'
+          foreach ($f in @('scherm.png', 'zelftest.txt', 'toegankelijkheid.txt')) {
+            if (Test-Path -LiteralPath $f) { Copy-Item -LiteralPath $f -Destination 'bouwbestanden' }
+          }
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: pally-${{ github.run_id }}-${{ github.run_attempt }}
+          path: bouwbestanden/
+          if-no-files-found: error
+
+  publish:
+    # A PR, branch push, or ordinary manual build cannot update exe-builds.
+    if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    needs: build
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: pally-${{ github.run_id }}-${{ github.run_attempt }}
+          path: bouwbestanden
+      - name: Publish explicitly approved build
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $installers = @(Get-ChildItem -LiteralPath 'bouwbestanden' -Filter 'Pally Bediening * installatie.exe' -File)
+          if ($installers.Count -ne 1) { throw 'Expected exactly one installer in the build artifact.' }
+          $setup = $installers[0].Name
+          if (-not (Test-Path -LiteralPath 'bouwbestanden\PallyBediening.exe')) { throw 'Build executable missing.' }
+          Copy-Item -LiteralPath 'bouwbestanden\PallyBediening.exe', $installers[0].FullName -Destination '.'
+          foreach ($f in @('scherm.png', 'zelftest.txt', 'toegankelijkheid.txt')) {
+            $bron = Join-Path 'bouwbestanden' $f
+            if (Test-Path -LiteralPath $bron) { Copy-Item -LiteralPath $bron -Destination '.' }
+          }
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git checkout --orphan exe-builds
+          if ($LASTEXITCODE) { throw 'Could not create publication tree.' }
           git rm -r -q --cached .
+          if ($LASTEXITCODE) { throw 'Could not clear publication tree.' }
           git add -f -- $setup 'PallyBediening.exe'
-          foreach ($f in @('scherm.png', 'zelftest.txt', 'toegankelijkheid.txt')) { if (Test-Path $f) { git add -f -- $f } }
-          $soort = if ($env:INPAKKEN -eq 'true') { ' (signed exe)' } else { ' (not signed yet)' }
-          git commit -q -m ('Pally Bediening ' + $env:VERSION + $soort)
+          if ($LASTEXITCODE) { throw 'Could not add build files.' }
+          foreach ($f in @('scherm.png', 'zelftest.txt', 'toegankelijkheid.txt')) {
+            if (Test-Path -LiteralPath $f) { git add -f -- $f; if ($LASTEXITCODE) { throw 'Could not add build report.' } }
+          }
+          git commit -q -m ('Explicit build publication: ' + $env:GITHUB_SHA)
           if ($LASTEXITCODE) { throw 'Commit failed.' }
           git push -f origin exe-builds
           if ($LASTEXITCODE) { throw 'Push failed.' }

@@ -1,5 +1,11 @@
 # Changes in Pally Bediening
 
+## Unreleased
+
+- Folder copies and moves reject destinations inside the source and folders containing links or reparse points; these checks still need Windows testing.
+- Failed Undo attempts now report the problem and remain available for retry. Cross-drive restoration and backup limits still need work.
+- Ordinary branch and pull request builds now produce artifacts rather than publishing to `exe-builds`. Publishing requires a separate explicit manual choice on the default branch; the updated workflow has not yet been exercised on GitHub.
+
 ## Version 0.0.0.5 (test version, work in progress)
 
 - Started hardening emergency stop, intentional Exit, Office close, deletion permissions and target-window checks. These changes still need Windows integration testing.

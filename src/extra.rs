@@ -317,24 +317,10 @@ if ($gedaan) { 'OK' } else { 'NIET' }";
 }
 
 pub fn ongedaan_maken(aantal: usize) -> Uitkomst {
-    let mut uit = vec![];
-    for _ in 0..aantal {
-        let s = STAPPEN.lock().unwrap().pop();
-        let Some(s) = s else {
-            if uit.is_empty() {
-                return Err("Nothing to undo.".into());
-            }
-            break;
-        };
-        match draai_terug(&s) {
-            Ok(t) => uit.push(t),
-            Err(e) => {
-                uit.push(format!("Not undone: {}", e));
-                break;
-            }
-        }
-    }
-    Ok(uit.join("\n"))
+    // Keep the top entry until it actually succeeds. Serializing undo also
+    // prevents two requests from acting on the same item at the same time.
+    let mut stappen = STAPPEN.lock().unwrap();
+    crate::ongedaan::voer_uit(&mut stappen, aantal, draai_terug)
 }
 
 // ---------------------------------------------------------------- [X04] planned requests

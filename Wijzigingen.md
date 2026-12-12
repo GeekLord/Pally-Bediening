@@ -1,5 +1,11 @@
 # Wijzigingen in Pally Bediening
 
+## Nog niet uitgebracht
+
+- Mappen kopiëren en verplaatsen wordt geweigerd als de bestemming in de bronmap zit of de map koppelingen of reparsepunten bevat. Deze controles moeten nog op Windows worden getest.
+- Mislukt ongedaan maken meldt het probleem en blijft beschikbaar om opnieuw te proberen. Herstellen tussen schijven en de limiet voor reservekopieën moeten nog worden verbeterd.
+- Gewone branch- en pull-request-builds maken nu bouwbestanden zonder naar `exe-builds` te publiceren. Publiceren vereist een aparte handmatige keuze op de standaardbranch; de aangepaste workflow is nog niet op GitHub getest.
+
 ## Versie 0.0.0.5 (testversie, werk in uitvoering)
 
 - Eerste verbeteringen voor de noodstop, bewust afsluiten, Office sluiten, toestemming voor verwijderen en controle van doelvensters. Deze wijzigingen moeten nog op Windows worden getest.

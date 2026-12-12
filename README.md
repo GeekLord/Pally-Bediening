@@ -40,7 +40,7 @@ Pally is a service of Pally Technologies. Pally Bediening only passes on your qu
 
 ## Install
 
-The installer is built by GitHub Actions and published on the `exe-builds` branch (unsigned until the maker signs it).
+GitHub Actions builds the installer as a per-run artifact. Updating `exe-builds` requires an explicit manual workflow run on the default branch with `publish` enabled; builds are unsigned until the maker signs them. The revised workflow still needs an end-to-end GitHub test.
 
 After install you can:
 
@@ -86,13 +86,14 @@ PallyBediening.exe --mcp
 | `src/pally.rs` | OAuth + MCP client to api.app.pally.com |
 | `src/gesprek.rs` | Conversation loop, WhatsApp check-in, permissions |
 | `src/computer.rs` | Computer actions (windows, keys, files, …) |
+| `src/kopie_veilig.rs`, `src/ongedaan.rs` | Recursive-copy checks and retryable Undo queue |
 | `src/documenten.rs` | Word / Excel / PDF / GoldWave |
 | `src/commander.rs` | Process / file / search tools |
 | `src/dienst.rs` | Windows service for the sign-in screen |
 | `src/mcp.rs` | MCP server + external MCP clients |
 | `src/voordoen.rs` | Teach / repeat |
 | `installer/` | Inno Setup script |
-| `.github/workflows/build.yml` | Build, self-test, pack installer → `exe-builds` |
+| `.github/workflows/build.yml` | Build and test artifacts; explicit manual publication to `exe-builds` |
 
 ## Safety (short)
 

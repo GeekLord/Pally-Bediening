@@ -1421,20 +1421,6 @@ fn schrijf_bestand(g: &Gegevens) -> Uitkomst {
     Ok(format!("Written: {}", p.display()))
 }
 
-fn kopieer_map(a: &Path, b: &Path) -> std::io::Result<()> {
-    std::fs::create_dir_all(b)?;
-    for e in std::fs::read_dir(a)? {
-        let e = e?;
-        let doel = b.join(e.file_name());
-        if e.file_type()?.is_dir() {
-            kopieer_map(&e.path(), &doel)?;
-        } else {
-            std::fs::copy(e.path(), doel)?;
-        }
-    }
-    Ok(())
-}
-
 fn kopieer(van: &str, naar: &str, verplaats: bool) -> Uitkomst {
     let a = pad(van)?;
     let mut b = pad(naar)?;
@@ -1448,19 +1434,23 @@ fn kopieer(van: &str, naar: &str, verplaats: bool) -> Uitkomst {
     if b.exists() {
         return Err(format!("Already exists: {}. Choose another name, or delete it first.", b.display()));
     }
+    if is_map {
+        crate::kopie_veilig::controleer_doel(&a, &b)?;
+        crate::kopie_veilig::controleer_inhoud(&a).map_err(|e| e.to_string())?;
+    }
     if let Some(m) = b.parent() {
-        let _ = std::fs::create_dir_all(m);
+        std::fs::create_dir_all(m).map_err(|e| e.to_string())?;
     }
     let r = if verplaats {
         std::fs::rename(&a, &b).or_else(|_| {
             if is_map {
-                kopieer_map(&a, &b).and_then(|_| std::fs::remove_dir_all(&a))
+                crate::kopie_veilig::kopieer_map(&a, &b).and_then(|_| std::fs::remove_dir_all(&a))
             } else {
                 std::fs::copy(&a, &b).and_then(|_| std::fs::remove_file(&a))
             }
         })
     } else if is_map {
-        kopieer_map(&a, &b)
+        crate::kopie_veilig::kopieer_map(&a, &b)
     } else {
         std::fs::copy(&a, &b).map(|_| ())
     };
