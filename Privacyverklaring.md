@@ -17,7 +17,7 @@ Pally Bediening is gemaakt door Jaap Wortel (jaap.wortel@gmail.com). In deze ver
 - Je instellingen en het logboek, in de map Pally Bediening in je gebruikersmap (AppData).
 - Het huidige logboek (`logboek-v2.txt` en de vorige kopie `logboek-v2-vorige.txt`) bevat tijden, namen van acties en uitkomsten, geen vragen, antwoorden of inhoud van acties. Oudere versies konden gevoelige inhoud opslaan in `logboek.txt` of andere oude logbestanden. Die worden niet automatisch verwijderd of meegestuurd bij het huidige hulplogboek. Bekijk of verwijder ze zelf.
 - Als je werken op het inlogscherm aanzet: je Windows-wachtwoord (alleen als je het bewaart), versleuteld met Windows, in een map die alleen Windows zelf en beheerders kunnen openen. Het gaat nooit naar Pally, WhatsApp of iemand anders.
-- Voordoen: alleen als jij het programma laat meekijken (Kijk mee), onthoudt het je toetsen en de vensters waarin je werkt, tot je Klaar zegt. Wat je bewaart staat versleuteld op je computer. Wachtwoordvelden worden niet altijd betrouwbaar herkend: zet meekijken uit voordat je een wachtwoord of andere gevoelige informatie typt. Pally ziet de stappen alleen als je Pally vraagt iets na te doen of te laten zien.
+- Voordoen: alleen als jij het programma laat meekijken (Kijk mee), onthoudt het je toetsen en de vensters waarin je werkt, tot je Klaar zegt. Wat je bewaart staat versleuteld op je computer. Kan het programma een veld niet controleren, dan pauzeert meekijken en worden geen verdere toetsen onthouden. Stop en start meekijken opnieuw om verder te gaan. Wachtwoordvelden worden niet altijd betrouwbaar herkend: zet meekijken uit voordat je een wachtwoord of andere gevoelige informatie typt. Pally ziet de stappen alleen als je Pally vraagt iets na te doen of te laten zien.
 
 ## Wat niet gebeurt
 
@@ -27,7 +27,7 @@ Pally Bediening is gemaakt door Jaap Wortel (jaap.wortel@gmail.com). In deze ver
 
 ## Links maken
 
-Vraag je Pally om een link naar een bestand of map in je Dropbox, dan maakt de Dropbox-app op je computer die link. Iedereen die de link heeft, kan het bestand openen. Het programma maakt de link korter met TinyURL (tinyurl.com): TinyURL krijgt dan de Dropbox-link te zien, verder niets. De link gaat naar Pally, zodat Pally hem kan doorsturen.
+Automatisch Dropbox-links maken is tijdelijk uit. Maak en deel links zelf in Dropbox. Iedereen met een link kan het bestand mogelijk openen. Zolang deze functie uitstaat, stuurt het programma geen links naar TinyURL.
 
 ## Mail naar de maker
 

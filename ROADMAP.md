@@ -4,7 +4,7 @@ Work in priority order. An unchecked item is still open, even if part of it has 
 
 ## Work in progress
 
-The first implementation pass covers parts of items 1–6 and 9, with regression tests for item 15. None is complete: end-to-end Windows verification, including assistive technology and third-party integrations, remains necessary. The current focus checks reduce misdirected input but cannot guarantee a window will not change between checks. Item 7 is still open; the existing Dropbox clipboard behavior has not yet been fixed. CI and release publishing have not been changed.
+The first implementation pass covers parts of items 1–6 and 9, with regression tests for item 15. None is complete: end-to-end Windows verification, including assistive technology and third-party integrations, remains necessary. The current focus checks reduce misdirected input but cannot guarantee a window will not change between checks. Item 7 is mitigated by temporarily disabling automatic Dropbox links, not yet fixed. Item 8 now pauses recording when field privacy is unknown; Windows verification remains outstanding. CI and release publishing have not been changed.
 
 ## 1. Before wider distribution
 

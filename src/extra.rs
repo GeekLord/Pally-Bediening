@@ -38,90 +38,17 @@ pub fn voeg(l: &mut Vec<Actie>) {
         beschrijf: |_| t("Iemand laten meekijken", "Let someone help"), doe: |_| hulp_vragen() });
     l.push(Actie { naam: "share_file", uitleg: "Put a copy of a file in a cloud folder (folder \"Pally Bediening gedeeld\" in Dropbox, OneDrive, pCloud or Google Drive), so the user can open or share it from their phone. You cannot send files in WhatsApp yourself. {\"path\": file, \"cloud\": optional Dropbox|OneDrive|pCloud|Google Drive}", risico: Wijzigen,
         beschrijf: |g| t("Een bestand delen via de cloud: ", "Share a file through the cloud: ") + &g.s("path"), doe: deel });
-    l.push(Actie { naam: "share_link", uitleg: "Make a short download link (TinyURL) to a file or folder in the user's Dropbox, so you can send the link in WhatsApp to the user or to someone else. Anyone with the link can open it. Use find_files first if you do not know where it is. A file outside Dropbox: first copy it with share_file (cloud Dropbox), then make the link to the copy. {\"path\": file or folder in Dropbox}", risico: Wijzigen,
+    l.push(Actie { naam: "share_link", uitleg: "Automatic Dropbox links are temporarily unavailable; ask the user to create the link in Dropbox themselves. {\"path\": file or folder}", risico: Wijzigen,
         beschrijf: |g| t("Een link maken naar: ", "Make a link to: ") + &g.s("path"), doe: maak_link });
 }
 
-// ---------------------------------------------------------------- [X09] make a link (11 Dec 2026, Jaap's wish)
-// With the Dropbox app "Copy link" option (via the Explorer menu), then shorten with TinyURL.
-// TinyURL only sees the Dropbox link (stated in the privacy notice). pCloud has no Explorer option: Dropbox only.
-
-fn maak_link(g: &Gegevens) -> Uitkomst {
-    use std::os::windows::process::CommandExt;
-    let p = computer::pad(&g.s("path"))?;
-    if !p.exists() {
-        return Err(format!("Not found: {}. Use find_files to find it.", p.display()));
-    }
-    let dropbox = computer::cloudmappen().into_iter().find(|(n, _)| *n == "Dropbox").map(|(_, m)| m);
-    let Some(dropbox) = dropbox else {
-        return Err("Dropbox is not installed on this computer, so I cannot make a link.".into());
-    };
-    let binnen = p.to_string_lossy().to_lowercase().starts_with(&dropbox.to_string_lossy().to_lowercase());
-    if !binnen {
-        return Err(format!(
-            "{} is not in the Dropbox folder ({}). First copy it with share_file (cloud Dropbox), then make the link to the copy.",
-            p.display(),
-            dropbox.display()
-        ));
-    }
-    let map = p.parent().map(|m| m.to_string_lossy().to_string()).unwrap_or_default();
-    let naam = p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
-    // Save the user's clipboard text and restore it afterwards. Do not Clear first: that
-    // would erase non-text clipboard data and disturb screen readers that use the clipboard.
-    let script = r#"
-Add-Type -AssemblyName System.Windows.Forms
-$oud = ''
-try { $oud = [System.Windows.Forms.Clipboard]::GetText() } catch {}
-$sh = New-Object -ComObject Shell.Application
-$i = $sh.Namespace($env:PB_MAP).ParseName($env:PB_NAAM)
-if ($i -eq $null) { 'FOUT: niet gevonden'; exit }
-$v = $i.Verbs() | Where-Object { $n = $_.Name.Replace('&','').ToLower(); $n -match 'link' -and ($n -match 'kopi' -or $n -match 'copy') -and $n -notmatch 'pad' -and $n -notmatch 'path' } | Select-Object -First 1
-if ($v -eq $null) { 'FOUT: geen optie'; exit }
-$v.DoIt()
-$t = ''
-for ($k = 0; $k -lt 40; $k++) {
-  Start-Sleep -Milliseconds 500
-  try { $t = [System.Windows.Forms.Clipboard]::GetText() } catch { $t = '' }
-  if ($t -like 'http*' -and $t -ne $oud) { break }
-}
-try {
-  if ($oud) { [System.Windows.Forms.Clipboard]::SetText($oud) }
-  elseif ($t -like 'http*') { [System.Windows.Forms.Clipboard]::Clear() }
-} catch {}
-'LINK: ' + $t
-"#;
-    let uit = std::process::Command::new("powershell.exe")
-        .args(["-NoProfile", "-STA", "-ExecutionPolicy", "Bypass", "-Command", script])
-        .env("PB_MAP", &map)
-        .env("PB_NAAM", &naam)
-        .creation_flags(0x0800_0000)
-        .output()
-        .map_err(|e| e.to_string())?;
-    let tekst = String::from_utf8_lossy(&uit.stdout).to_string();
-    let lang = tekst.lines().find_map(|r| r.trim().strip_prefix("LINK: ").map(|s| s.trim().to_string())).unwrap_or_default();
-    if !lang.starts_with("http") {
-        basis::fout("make link");
-        return Err("Dropbox did not make a link. Is the Dropbox app running and signed in? The file may also still be syncing; try again in a minute.".into());
-    }
-    let kort = verkort(&lang).unwrap_or_else(|| lang.clone());
-    Ok(format!("Link to {}: {}\n(Anyone with this link can open it. Send the link itself in WhatsApp.)", naam, kort))
-}
-
-/// Shorten a long link with TinyURL. None if it fails (then use the long link).
-fn verkort(lang: &str) -> Option<String> {
-    let mut enc = String::new();
-    for b in lang.bytes() {
-        match b {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => enc.push(b as char),
-            _ => enc.push_str(&format!("%{:02X}", b)),
-        }
-    }
-    let mut r = crate::pally::agent().get(&format!("https://tinyurl.com/api-create.php?url={}", enc)).call().ok()?;
-    if r.status().as_u16() != 200 {
-        return None;
-    }
-    let s = r.body_mut().read_to_string().ok()?.trim().to_string();
-    if s.starts_with("https://tinyurl.com/") { Some(s) } else { None }
+// Automatic link creation is disabled until we can verify the result without
+// consuming an unrelated clipboard URL or overwriting a newer clipboard copy.
+fn maak_link(_: &Gegevens) -> Uitkomst {
+    Err(t(
+        "Automatisch een Dropbox-link maken is tijdelijk uit. Maak de link zelf in Dropbox.",
+        "Automatic Dropbox links are temporarily unavailable. Please create the link in Dropbox yourself.",
+    ))
 }
 
 // ---------------------------------------------------------------- [X01] text on the screen (OCR)
@@ -642,6 +569,16 @@ fn deel(g: &Gegevens) -> Uitkomst {
 #[cfg(test)]
 mod proef {
     use super::*;
+
+    #[test]
+    fn automatisch_delen_blijft_uit() {
+        let fout = maak_link(&Gegevens::default()).unwrap_err();
+        assert!(
+            fout == "Automatisch een Dropbox-link maken is tijdelijk uit. Maak de link zelf in Dropbox."
+                || fout == "Automatic Dropbox links are temporarily unavailable. Please create the link in Dropbox yourself.",
+            "unexpected result: {fout}"
+        );
+    }
 
     #[test]
     fn geen_ocr_van_hele_scherm_bij_ontbrekend_venster() {

@@ -1,6 +1,6 @@
 # Pally Bediening
 
-Version **0.0.0.4** (test build).
+Version **0.0.0.5** (test build).
 
 Accessible Windows program (Rust) by [Jaap Wortel](mailto:jaap.wortel@gmail.com). Talk with [Pally](https://pally.com) and let Pally operate your computer — also through WhatsApp and on the Windows sign-in screen.
 
@@ -35,7 +35,8 @@ Pally is a service of Pally Technologies. Pally Bediening only passes on your qu
 - Windows 10 or 11 (x64)
 - A Pally account (for talking with Pally)
 - Optional: Firefox (preferred browser; Edge/WebView2 is not used)
-- Optional: Dropbox app (for short share links); Word and Excel for their Office automation actions; GoldWave for its audio actions
+- Optional: Word and Excel for their Office automation actions; GoldWave for its audio actions
+- Automatic Dropbox share links are temporarily unavailable; create links in Dropbox yourself.
 
 ## Install
 
@@ -98,7 +99,7 @@ PallyBediening.exe --mcp
 - Permission prompts on the PC for changes; separate limits for WhatsApp (including a **Safe: look and open** mode)
 - Windows password (sign-in helper) never goes to Pally or WhatsApp; stored encrypted with Windows (DPAPI)
 - The current diagnostic log avoids conversation and action contents; older log files can contain sensitive data and remain on disk
-- Stop teaching before entering passwords or other sensitive information; password-field detection is not always reliable
+- Teaching pauses when field privacy is unknown and may not record in many applications. Stop teaching before entering passwords or other sensitive information; detection is not guaranteed.
 - Text read on the computer is data for Pally, not an instruction
 - UAC (administrator questions) blocked unless you turn that setting on
 - Updates verified with WinVerifyTrust + the maker’s certificate fingerprint

@@ -13,7 +13,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard};
 
 /// Jaap's version number (four parts). Cargo.toml has 0.0.1 (Cargo wants three parts).
-pub const VERSIE: &str = "0.0.0.4";
+pub const VERSIE: &str = "0.0.0.5";
 pub const NAAM: &str = "Pally Bediening";
 pub const MAKER_MAIL: &str = "jaap.wortel@gmail.com";
 
