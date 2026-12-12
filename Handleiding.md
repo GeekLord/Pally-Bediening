@@ -58,7 +58,8 @@ opslaan, zeg dat er dan bij.
 - Herinner me morgen om 9 uur aan de tandarts, of: kijk elke ochtend om 8 uur of er nieuwe mail is.
 - Maak de computer op zolder wakker (als die computer dat ondersteunt).
 - Deel het bestand foto.jpg via Dropbox.
-- Automatisch Dropbox-links maken is tijdelijk uit. Maak en deel links zelf in Dropbox. Iedereen met een link kan het bestand openen.
+
+Automatisch Dropbox-links maken is tijdelijk uit. Maak en deel links zelf in Dropbox. Iedereen met een link kan het bestand mogelijk openen.
 
 Pally geeft het programma opdrachten, het programma voert ze uit en vertelt Pally wat er gebeurde. Zo werkt Pally stap voor stap tot het klaar is. Waren het meer stappen, dan komt er onderaan in het gesprek een lijstje van wat er op je computer gebeurde.
 
@@ -153,5 +154,7 @@ Je kunt het programma iets voordoen. Daarna doet het programma dat zelf na, maar
 5. Nadoen: zeg tegen Pally "doe Uitzending mixen", ook via WhatsApp. Of kies in het menu Voordoen: Voorgedaan, en dan Nadoen.
    Pally kan ook iets veranderen, bijvoorbeeld een andere bestandsnaam typen dan jij deed.
    Gaat er iets mis (een venster komt niet), dan stopt het nadoen en hoor je bij welke stap. De noodknop Control Alt Escape stopt het ook.
-Kan het programma het veld niet controleren, dan pauzeert meekijken en worden geen verdere toetsen onthouden. Stop en start meekijken opnieuw om verder te gaan. Veel programma’s gebruiken velden die niet te controleren zijn. Wachtwoordherkenning is niet gegarandeerd: stop met meekijken voordat je gevoelige informatie typt.
+
+**Let op:** Kan het programma het veld niet controleren, dan pauzeert meekijken en worden geen verdere toetsen onthouden. Stop en start meekijken opnieuw om verder te gaan. Veel programma’s gebruiken velden die niet te controleren zijn. Wachtwoordherkenning is niet gegarandeerd: stop met meekijken voordat je gevoelige informatie typt.
+
 Bij het nadoen moet je daar zelf je wachtwoord typen.

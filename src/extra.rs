@@ -573,7 +573,11 @@ mod proef {
     #[test]
     fn automatisch_delen_blijft_uit() {
         let fout = maak_link(&Gegevens::default()).unwrap_err();
-        assert!(!fout.is_empty());
+        assert!(
+            fout == "Automatisch een Dropbox-link maken is tijdelijk uit. Maak de link zelf in Dropbox."
+                || fout == "Automatic Dropbox links are temporarily unavailable. Please create the link in Dropbox yourself.",
+            "unexpected result: {fout}"
+        );
     }
 
     #[test]

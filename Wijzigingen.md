@@ -4,7 +4,8 @@
 
 - Eerste verbeteringen voor de noodstop, bewust afsluiten, Office sluiten, toestemming voor verwijderen en controle van doelvensters. Deze wijzigingen moeten nog op Windows worden getest.
 - Antwoorden met opdrachten en meldingen worden apart behandeld. Het nieuwe logboek bevat gegevens over gebeurtenissen; voor het exporteren wordt toestemming gevraagd. Oudere logboeken kunnen gevoelige inhoud bevatten en blijven op schijf staan.
-- Voordoen pauzeert als het veld niet te controleren is. Veel programma’s worden mogelijk niet ondersteund; stop met meekijken voordat je gevoelige informatie typt.
+- Voordoen pauzeert als het veld niet te controleren is. Stop en start meekijken opnieuw om verder te gaan. Veel programma’s worden mogelijk niet ondersteund; stop met meekijken voordat je gevoelige informatie typt.
+- Vertraagde toetsen uit een eerdere opname komen niet meer in een nieuwe opname terecht.
 - Automatisch Dropbox-links maken is tijdelijk uit om het delen van oude klembordinhoud of overschrijven van nieuwe inhoud te voorkomen. Maak links zelf in Dropbox.
 
 ## Versie 0.0.0.4 (11 december 2026), testversie
