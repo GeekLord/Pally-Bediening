@@ -19,9 +19,10 @@ For everyone (not only Jaap). Works with JAWS, NVDA and Narrator, fully with the
 - No Edge/WebView2; browser = Firefox. Never bypass Defender or Windows security prompts.
 - Save build minutes: batch changes, one push. No PR unless Jaap asks (or the current task explicitly requests a PR for review).
 - Code signing (see CLAUDE.md of Jaap's other programs): key from Dropbox `/Certificaat Jaap Wortel`, never on GitHub.
-  Flow: push -> build puts unsigned `PallyBediening.exe` on `exe-builds`; sign that exe with osslsigncode,
-  put it back on `exe-builds`, then Run workflow with `inpakken: true` (builds nothing, checks the fingerprint, makes the installer);
-  then sign the installer too and put it on `exe-builds`.
+  Flow: ordinary pushes and pull requests create per-run artifacts only. An explicit workflow dispatch on the default
+  branch with `publish: true` updates `exe-builds`. Sign the exe externally, put it back on `exe-builds`, then dispatch
+  with `inpakken: true` to package the verified signed exe. Publishing that installer also requires `publish: true`.
+  Sign the installer externally. The revised workflow still needs an end-to-end GitHub test.
   Dropbox download links (*.dl.dropboxusercontent.com) are blocked in the cloud. Jaap (7 Dec 2026): the key may
   then be read with the Dropbox tool `fetch`, put in the scratchpad, and deleted right after signing.
 

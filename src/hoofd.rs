@@ -837,7 +837,7 @@ fn maak_menu(v: &Venster) {
                 item(t("Laatste wijziging aan bestanden &ongedaan maken", "&Undo the last change to files"), || {
                     std::thread::spawn(|| match crate::extra::ongedaan_maken(1) {
                         Ok(s) => meld(&format!("{}{}", t("Ongedaan gemaakt. ", "Undone. "), s)),
-                        Err(_) => meld(&t("Er is niets om ongedaan te maken.", "There is nothing to undo.")),
+                        Err(e) => meld(&format!("{}{}", t("Niet ongedaan gemaakt: ", "Could not undo: "), e)),
                     });
                 }),
                 item(t("&Logboek bekijken", "View &log"), || {
