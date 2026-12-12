@@ -240,18 +240,55 @@ pub fn onthoud(s: Stap) {
     }
 }
 
-/// Before overwriting a file: first keep a copy (up to 100 MB).
-pub fn bewaar_voor_overschrijven(p: &Path) {
-    let Ok(m) = std::fs::metadata(p) else { return };
-    if !m.is_file() || m.len() > 100 * 1024 * 1024 {
-        return;
+/// Open once, back up the same handle before modifying it, and register Undo.
+/// A file appearing in the meantime is never silently treated as a new file.
+pub fn open_voor_schrijven(p: &Path, toevoegen: bool, overschrijven: bool) -> Result<(std::fs::File, bool), String> {
+    open_bestand(p, toevoegen, overschrijven, &reserve_map(), onthoud)
+}
+
+fn open_bestand(p: &Path, toevoegen: bool, overschrijven: bool, map: &Path, registreer: impl FnOnce(Stap)) -> Result<(std::fs::File, bool), String> {
+    use std::io::{Seek, SeekFrom};
+    use crate::reserve::ReserveFout;
+    let bestaat = p.exists();
+    if bestaat && !overschrijven {
+        return Err(format!("{} already exists. Use another name, or give \"overwrite\": true.", p.display()));
     }
-    let map = reserve_map();
-    let _ = std::fs::create_dir_all(&map);
-    let kopie = map.join(format!("{}-{}", chrono::Local::now().format("%Y%m%d-%H%M%S%3f"), p.file_name().unwrap_or_default().to_string_lossy()));
-    if std::fs::copy(p, &kopie).is_ok() {
-        onthoud(Stap::Overschreven { pad: p.to_path_buf(), kopie });
+    let mut opties = std::fs::OpenOptions::new();
+    // Keep the exact file stable while backing up and writing it. Existing
+    // writers or handles that disallow sharing make this fail closed.
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        opties.share_mode(1); // FILE_SHARE_READ: no other writes, rename or delete
     }
+    opties.write(true);
+    if bestaat {
+        opties.read(true);
+        if toevoegen { opties.append(true); }
+    } else {
+        opties.create_new(true);
+    }
+    let mut bestand = opties.open(p).map_err(|e| e.to_string())?;
+    if bestaat {
+        let kopie = crate::reserve::maak(&mut bestand, map).map_err(|e| match e {
+            ReserveFout::TeGroot => t(
+                "Dit bestand is groter dan 100 MB. Ik kan geen reservekopie maken en overschrijf het niet.",
+                "This file is larger than 100 MB. I cannot make an undo backup, so I will not overwrite it.",
+            ),
+            ReserveFout::GeenBestand => t("Dit is geen gewoon bestand; ik overschrijf het niet.", "This is not a regular file; I will not overwrite it."),
+            ReserveFout::Io(e) => format!("{}{}", t("Reservekopie mislukt; ik overschrijf het bestand niet: ", "Backup failed; I will not overwrite the file: "), e),
+        })?;
+        registreer(Stap::Overschreven { pad: p.to_path_buf(), kopie });
+        if toevoegen {
+            bestand.seek(SeekFrom::End(0)).map_err(|e| e.to_string())?;
+        } else {
+            bestand.set_len(0).map_err(|e| e.to_string())?;
+            bestand.rewind().map_err(|e| e.to_string())?;
+        }
+    } else {
+        registreer(Stap::Gemaakt(p.to_path_buf()));
+    }
+    Ok((bestand, !bestaat))
 }
 
 fn beschrijf_stap(s: &Stap) -> String {
@@ -295,7 +332,18 @@ fn draai_terug(s: &Stap) -> Result<String, String> {
             if van.exists() {
                 return Err(format!("Cannot move back: {} exists again.", van.display()));
             }
-            std::fs::rename(naar, van).map_err(|e| e.to_string())?;
+            // Unlike std::fs::rename, MoveFileExW without REPLACE_EXISTING
+            // refuses a destination created after the existence check.
+            use std::os::windows::ffi::OsStrExt;
+            use windows::core::PCWSTR;
+            use windows::Win32::Storage::FileSystem::{MoveFileExW, MOVE_FILE_FLAGS};
+            let bron: Vec<u16> = naar.as_os_str().encode_wide().chain(std::iter::once(0)).collect();
+            let doel: Vec<u16> = van.as_os_str().encode_wide().chain(std::iter::once(0)).collect();
+            match unsafe { MoveFileExW(PCWSTR(bron.as_ptr()), PCWSTR(doel.as_ptr()), MOVE_FILE_FLAGS(0)) } {
+                Ok(()) => {},
+                Err(e) if e.code().0 as u32 == 0x80070011 => crate::terugzetten::bestand(naar, van)?, // ERROR_NOT_SAME_DEVICE
+                Err(e) => return Err(e.to_string()),
+            }
             Ok(format!("Moved back to {}", van.display()))
         }
         Stap::Verwijderd(p) => {
@@ -555,6 +603,50 @@ fn deel(g: &Gegevens) -> Uitkomst {
 #[cfg(test)]
 mod proef {
     use super::*;
+
+    #[test]
+    fn schrijven_maakt_reserve_en_weigert_als_die_niet_lukt() {
+        use std::io::Write;
+        let map = std::env::temp_dir().join(format!("pally-open-test-{}", std::process::id()));
+        std::fs::create_dir_all(&map).unwrap();
+        let p = map.join("test.txt");
+        std::fs::write(&p, b"old").unwrap();
+        let mut stappen = vec![];
+        let (mut f, nieuw) = open_bestand(&p, true, true, &map.join("reserve"), |s| stappen.push(s)).unwrap();
+        assert!(!nieuw);
+        f.write_all(b"new").unwrap();
+        drop(f);
+        assert_eq!(std::fs::read(&p).unwrap(), b"oldnew");
+        match &stappen[0] {
+            Stap::Overschreven { kopie, .. } => assert_eq!(std::fs::read(kopie).unwrap(), b"old"),
+            _ => panic!("No backup registered"),
+        }
+        let geen_map = map.join("geen-map");
+        std::fs::write(&geen_map, b"file").unwrap();
+        assert!(open_bestand(&p, false, true, &geen_map, |_| panic!("Unexpected undo entry")).is_err());
+        assert_eq!(std::fs::read(&p).unwrap(), b"oldnew");
+        assert!(open_bestand(&p, false, false, &map, |_| panic!("Unexpected undo entry")).is_err());
+        let groot = map.join("groot");
+        std::fs::File::create(&groot).unwrap().set_len(crate::reserve::GRENS + 1).unwrap();
+        assert!(open_bestand(&groot, false, true, &map, |_| panic!("Unexpected undo entry")).is_err());
+        assert_eq!(std::fs::metadata(&groot).unwrap().len(), crate::reserve::GRENS + 1);
+        std::fs::remove_dir_all(map).unwrap();
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn bestand_in_gebruik_wordt_niet_overschreven() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let map = std::env::temp_dir().join(format!("pally-locked-test-{}", std::process::id()));
+        std::fs::create_dir_all(&map).unwrap();
+        let p = map.join("test.txt");
+        std::fs::write(&p, b"old").unwrap();
+        let slot = std::fs::OpenOptions::new().write(true).share_mode(0).open(&p).unwrap();
+        assert!(open_bestand(&p, false, true, &map, |_| panic!("Unexpected undo entry")).is_err());
+        drop(slot);
+        assert_eq!(std::fs::read(&p).unwrap(), b"old");
+        std::fs::remove_dir_all(map).unwrap();
+    }
 
     #[test]
     fn automatisch_delen_blijft_uit() {

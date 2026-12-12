@@ -1403,22 +1403,13 @@ fn schrijf_bestand(g: &Gegevens) -> Uitkomst {
         std::fs::create_dir_all(m).map_err(|e| e.to_string())?;
     }
     let tekst = g.s("text").replace("\r\n", "\n").replace('\n', "\r\n");
-    if p.exists() {
-        crate::extra::bewaar_voor_overschrijven(&p);
-    } else {
-        crate::extra::onthoud(crate::extra::Stap::Gemaakt(p.clone()));
+    let toevoegen = g.b("append");
+    let (mut f, nieuw) = crate::extra::open_voor_schrijven(&p, toevoegen, true)?;
+    if !toevoegen || nieuw {
+        f.write_all("\u{feff}".as_bytes()).map_err(|e| e.to_string())?;
     }
-    if g.b("append") {
-        let nieuw = !p.exists();
-        let mut f = std::fs::OpenOptions::new().create(true).append(true).open(&p).map_err(|e| e.to_string())?;
-        if nieuw {
-            let _ = f.write_all("\u{feff}".as_bytes());
-        }
-        f.write_all(tekst.as_bytes()).map_err(|e| e.to_string())?;
-        return Ok(format!("Added to {}", p.display()));
-    }
-    std::fs::write(&p, format!("\u{feff}{}", tekst)).map_err(|e| e.to_string())?;
-    Ok(format!("Written: {}", p.display()))
+    f.write_all(tekst.as_bytes()).map_err(|e| e.to_string())?;
+    Ok(format!("{} {}", if toevoegen { "Added to" } else { "Written:" }, p.display()))
 }
 
 fn kopieer(van: &str, naar: &str, verplaats: bool) -> Uitkomst {

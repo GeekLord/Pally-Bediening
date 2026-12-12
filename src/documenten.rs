@@ -131,12 +131,9 @@ fn maak_document(g: &Gegevens) -> Uitkomst {
             s.into_bytes()
         }
     };
-    if p.exists() {
-        crate::extra::bewaar_voor_overschrijven(&p);
-    } else {
-        crate::extra::onthoud(crate::extra::Stap::Gemaakt(p.clone()));
-    }
-    std::fs::write(&p, inhoud).map_err(|e| format!("Could not write {}: {}", p.display(), e))?;
+    let (mut bestand, _) = crate::extra::open_voor_schrijven(&p, false, g.b("overwrite"))?;
+    bestand.write_all(&inhoud).map_err(|e| format!("Could not write {}: {}", p.display(), e))?;
+    drop(bestand);
     let mut r = format!("Created {} ({}).", p.display(), computer::grootte(std::fs::metadata(&p).map(|m| m.len()).unwrap_or(0)));
     if g.b("open") {
         computer::shell_start(&p.display().to_string(), "")?;

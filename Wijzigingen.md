@@ -3,7 +3,8 @@
 ## Nog niet uitgebracht
 
 - Mappen kopiëren en verplaatsen wordt geweigerd als de bestemming in de bronmap zit of de map koppelingen of reparsepunten bevat. Deze controles moeten nog op Windows worden getest.
-- Mislukt ongedaan maken meldt het probleem en blijft beschikbaar om opnieuw te proberen. Herstellen tussen schijven en de limiet voor reservekopieën moeten nog worden verbeterd.
+- Mislukt ongedaan maken blijft beschikbaar om opnieuw te proberen. Bestanden tussen schijven kunnen worden teruggekopieerd zonder een bestaand bestand te vervangen; mappen en koppelingen moet je nog zelf afhandelen. Dit moet nog op Windows worden getest.
+- De opdrachten voor bestanden schrijven en documenten maken overschrijven een bestaand bestand niet als de reservekopie mislukt of groter dan 100 MB is. Office-programma’s regelen het opslaan zelf.
 - Gewone branch- en pull-request-builds maken nu bouwbestanden zonder naar `exe-builds` te publiceren. Publiceren vereist een aparte handmatige keuze op de standaardbranch; de aangepaste workflow is nog niet op GitHub getest.
 
 ## Versie 0.0.0.5 (testversie, werk in uitvoering)
