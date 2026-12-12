@@ -26,6 +26,7 @@ mod documenten;
 mod extra;
 mod gesprek;
 mod hoofd;
+mod leer_privacy;
 mod mcp;
 mod pally;
 mod spraak;

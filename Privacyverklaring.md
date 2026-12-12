@@ -27,7 +27,7 @@ Pally Bediening is gemaakt door Jaap Wortel (jaap.wortel@gmail.com). In deze ver
 
 ## Links maken
 
-Vraag je Pally om een link naar een bestand of map in je Dropbox, dan maakt de Dropbox-app op je computer die link. Iedereen die de link heeft, kan het bestand openen. Het programma maakt de link korter met TinyURL (tinyurl.com): TinyURL krijgt dan de Dropbox-link te zien, verder niets. De link gaat naar Pally, zodat Pally hem kan doorsturen.
+Automatisch Dropbox-links maken is tijdelijk uit. Maak en deel links zelf in Dropbox. Iedereen met een link kan het bestand mogelijk openen. Zolang deze functie uitstaat, stuurt het programma geen links naar TinyURL.
 
 ## Mail naar de maker
 

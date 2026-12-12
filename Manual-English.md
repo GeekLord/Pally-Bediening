@@ -58,7 +58,7 @@ for once, say so.
 - Remind me tomorrow at 9 about the dentist, or: check every morning at 8 whether there is new mail.
 - Wake up the computer in the attic (if that computer supports it).
 - Share the file photo.jpg via Dropbox.
-- Find the file report.pdf and send Marie a link to it. (Pally Bediening then makes a short link to the file in your Dropbox. Anyone with the link can open it.)
+- Automatic Dropbox link creation is temporarily unavailable. Create and share links yourself in Dropbox. Anyone with a link can open the file.
 
 Pally gives the program commands, the program carries them out and tells Pally what happened. So Pally works step by step until it is done. When there were more steps, a list of what happened on your computer appears at the bottom of the conversation.
 
@@ -127,7 +127,7 @@ Other MCP servers for Pally: Pally menu, MCP and Claude, "Set up other MCP serve
 
 ## 8. Privacy
 
-Your questions and material Pally reads can go to Pally over the internet. Other services can also receive data: for example, other AI providers through MCP, TinyURL when shortening Dropbox links, and update services when checking for updates. Your Pally key is stored encrypted on your computer. The current diagnostic log records event metadata rather than conversation and action contents; older log files may contain sensitive content and are not automatically deleted. See the privacy statement (Help menu) for details.
+Your questions and material Pally reads can go to Pally over the internet. Other services can also receive data: for example, other AI providers through MCP and update services when checking for updates. Your Pally key is stored encrypted on your computer. The current diagnostic log records event metadata rather than conversation and action contents; older log files may contain sensitive content and are not automatically deleted. See the privacy statement (Help menu) for details.
 
 ## 9. Help
 
@@ -155,5 +155,5 @@ You can show the program how to do something. Then the program does it by itself
 5. Repeating: tell Pally "repeat Mix the broadcast", also through WhatsApp. Or choose in the menu Teach: Shown, and then Repeat.
    Pally can also change something, for example type another file name than you did.
    If something goes wrong (a window does not appear), repeating stops and you hear at which step. The emergency stop Control Alt Escape stops it too.
-Warning: password fields cannot always be identified reliably. Stop watching before typing a password or other sensitive information.
+If the program cannot verify the field, watching pauses and it does not record further keys; stop and start watching again to continue. Many applications use controls that cannot be verified. Password detection is not guaranteed, so stop watching before typing sensitive information.
 When repeating, you type your password there yourself.

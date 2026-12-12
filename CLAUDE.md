@@ -10,7 +10,7 @@ For everyone (not only Jaap). Works with JAWS, NVDA and Narrator, fully with the
 
 ## Agreements
 
-- Version is in `src/basis.rs` (VERSIE), `app.manifest` and `Cargo.toml`. Currently 0.0.0.4 (Jaap approved on 11 Dec 2026). Do NOT bump until Jaap says so.
+- Version is in `src/basis.rs` (VERSIE), `app.manifest` and `Cargo.toml`. Currently 0.0.0.5 (test version). Do NOT bump until Jaap says so.
 - Jaap is not distributing the program yet: he tests it himself first.
 - On every change: update `Handleiding.md`, `Manual-English.md`, `Wijzigingen.md`, `Changelog-English.md` (both languages).
   New user-facing strings in code always with `t("nl", "en")`. No error codes or the word "error" in user messages: plain language (technical detail goes to the log).

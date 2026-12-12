@@ -58,7 +58,7 @@ opslaan, zeg dat er dan bij.
 - Herinner me morgen om 9 uur aan de tandarts, of: kijk elke ochtend om 8 uur of er nieuwe mail is.
 - Maak de computer op zolder wakker (als die computer dat ondersteunt).
 - Deel het bestand foto.jpg via Dropbox.
-- Zoek het bestand verslag.pdf en stuur Marie een link ernaartoe. (Pally Bediening maakt dan een korte link naar het bestand in je Dropbox. Iedereen met de link kan het openen.)
+- Automatisch Dropbox-links maken is tijdelijk uit. Maak en deel links zelf in Dropbox. Iedereen met een link kan het bestand openen.
 
 Pally geeft het programma opdrachten, het programma voert ze uit en vertelt Pally wat er gebeurde. Zo werkt Pally stap voor stap tot het klaar is. Waren het meer stappen, dan komt er onderaan in het gesprek een lijstje van wat er op je computer gebeurde.
 
@@ -127,7 +127,7 @@ Andere MCP-servers voor Pally: menu Pally, MCP en Claude, "Andere MCP-servers in
 
 ## 8. Privacy
 
-Je vragen en wat Pally op je computer leest kunnen via internet naar Pally gaan. Ook andere diensten kunnen gegevens ontvangen, bijvoorbeeld andere AI-aanbieders via MCP, TinyURL bij het inkorten van Dropbox-links en updatediensten bij het zoeken naar updates. Je Pally-sleutel staat versleuteld op je computer. Het huidige logboek bevat gegevens over gebeurtenissen, geen inhoud van gesprekken en acties. Oudere logbestanden kunnen gevoelige inhoud bevatten en worden niet automatisch verwijderd. Meer staat in de privacyverklaring (menu Help).
+Je vragen en wat Pally op je computer leest kunnen via internet naar Pally gaan. Ook andere diensten kunnen gegevens ontvangen, bijvoorbeeld andere AI-aanbieders via MCP en updatediensten bij het zoeken naar updates. Je Pally-sleutel staat versleuteld op je computer. Het huidige logboek bevat gegevens over gebeurtenissen, geen inhoud van gesprekken en acties. Oudere logbestanden kunnen gevoelige inhoud bevatten en worden niet automatisch verwijderd. Meer staat in de privacyverklaring (menu Help).
 
 ## 9. Hulp
 
@@ -153,5 +153,5 @@ Je kunt het programma iets voordoen. Daarna doet het programma dat zelf na, maar
 5. Nadoen: zeg tegen Pally "doe Uitzending mixen", ook via WhatsApp. Of kies in het menu Voordoen: Voorgedaan, en dan Nadoen.
    Pally kan ook iets veranderen, bijvoorbeeld een andere bestandsnaam typen dan jij deed.
    Gaat er iets mis (een venster komt niet), dan stopt het nadoen en hoor je bij welke stap. De noodknop Control Alt Escape stopt het ook.
-Let op: wachtwoordvelden worden niet altijd betrouwbaar herkend. Zet meekijken uit voordat je een wachtwoord of andere gevoelige informatie typt.
+Kan het programma het veld niet controleren, dan pauzeert meekijken en worden geen verdere toetsen onthouden. Stop en start meekijken opnieuw om verder te gaan. Veel programma’s gebruiken velden die niet te controleren zijn. Wachtwoordherkenning is niet gegarandeerd: stop met meekijken voordat je gevoelige informatie typt.
 Bij het nadoen moet je daar zelf je wachtwoord typen.

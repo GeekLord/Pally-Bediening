@@ -1,10 +1,11 @@
 # Wijzigingen in Pally Bediening
 
-## Nog niet uitgebracht (werk in uitvoering)
+## Versie 0.0.0.5 (testversie, werk in uitvoering)
 
 - Eerste verbeteringen voor de noodstop, bewust afsluiten, Office sluiten, toestemming voor verwijderen en controle van doelvensters. Deze wijzigingen moeten nog op Windows worden getest.
 - Antwoorden met opdrachten en meldingen worden apart behandeld. Het nieuwe logboek bevat gegevens over gebeurtenissen; voor het exporteren wordt toestemming gevraagd. Oudere logboeken kunnen gevoelige inhoud bevatten en blijven op schijf staan.
-- Voordoen herkent mogelijk niet elk wachtwoordveld. Stop met meekijken voordat je gevoelige informatie typt.
+- Voordoen pauzeert als het veld niet te controleren is. Veel programma’s worden mogelijk niet ondersteund; stop met meekijken voordat je gevoelige informatie typt.
+- Automatisch Dropbox-links maken is tijdelijk uit om het delen van oude klembordinhoud of overschrijven van nieuwe inhoud te voorkomen. Maak links zelf in Dropbox.
 
 ## Versie 0.0.0.4 (11 december 2026), testversie
 

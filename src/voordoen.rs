@@ -1,12 +1,12 @@
 //! [V01-V06] Show and repeat (Jaap, 7 Dec 2026): the program watches how you do something (keys, program, window),
 //! you remove mistakes (Ctrl+Alt+Backspace, say "foutje", or later in the list), and then the program repeats it quickly.
-//! Passwords are never remembered. Everything is stored encrypted (DPAPI) in voorgedaan.dat; never in the log.
+//! Privacy checks fail closed. Saved steps are encrypted (DPAPI) in voorgedaan.dat; never in the log.
 
 use crate::basis::{self, t};
 use crate::computer::{self, Actie, Risico, Uitkomst};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{mpsc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
@@ -21,27 +21,34 @@ pub struct Stuk {
 }
 
 struct Opname {
+    generatie: u64,
     stappen: Vec<Value>,
     laatste_venster: isize,
-    wachtwoord: bool,
+    privacy: PrivacyStatus,
 }
 
 static OPNAME: Mutex<Option<Opname>> = Mutex::new(None);
+static GENERATIE: AtomicU64 = AtomicU64::new(0);
 static BEZIG: AtomicBool = AtomicBool::new(false);
 static HAAK_DRAAD: AtomicU32 = AtomicU32::new(0);
 static ZENDER: OnceLock<Mutex<Option<mpsc::Sender<Toets>>>> = OnceLock::new();
 
 #[derive(Clone, Copy)]
 struct Toets {
+    generatie: u64,
     vk: u32,
     scan: u32,
     voor: isize,
+    focus: isize,
+    native: PrivacyStatus,
     ctrl: bool,
     alt: bool,
     shift: bool,
     win: bool,
     caps: bool,
 }
+
+use crate::leer_privacy::{bepaal_privacy, native_privacy, PrivacyStatus};
 
 fn melder() -> &'static Mutex<Option<Box<dyn Fn(String) + Send>>> {
     static M: OnceLock<Mutex<Option<Box<dyn Fn(String) + Send>>>> = OnceLock::new();
@@ -71,10 +78,20 @@ unsafe extern "system" fn haak(code: i32, wp: WPARAM, lp: LPARAM) -> LRESULT {
         // Ignore keys we injected ourselves (and keys sent by other programs).
         if k.flags.0 & LLKHF_INJECTED.0 == 0 {
             let neer = |vk: i32| (GetAsyncKeyState(vk) as u16 & 0x8000) != 0;
+            let voor = GetForegroundWindow();
+            let draad = GetWindowThreadProcessId(voor, None);
+            let mut info = GUITHREADINFO { cbSize: std::mem::size_of::<GUITHREADINFO>() as u32, ..Default::default() };
+            let focus = if draad != 0 && GetGUIThreadInfo(draad, &mut info).is_ok() { info.hwndFocus } else { HWND::default() };
+            let native = if focus.0.is_null() { PrivacyStatus::Onbekend } else {
+                native_privacy(&computer::klasse(focus), GetWindowLongW(focus, GWL_STYLE) as u32)
+            };
             let t = Toets {
+                generatie: GENERATIE.load(Ordering::SeqCst),
                 vk: k.vkCode,
                 scan: k.scanCode,
-                voor: GetForegroundWindow().0 as isize,
+                voor: voor.0 as isize,
+                focus: focus.0 as isize,
+                native,
                 ctrl: neer(0x11),
                 alt: neer(0x12) || k.flags.0 & LLKHF_ALTDOWN.0 != 0,
                 shift: neer(0x10),
@@ -96,7 +113,8 @@ pub fn start() -> Result<String, String> {
     }
     let (tx, rx) = mpsc::channel::<Toets>();
     *ZENDER.get_or_init(|| Mutex::new(None)).lock().unwrap() = Some(tx);
-    *OPNAME.lock().unwrap() = Some(Opname { stappen: vec![], laatste_venster: 0, wachtwoord: false });
+    let generatie = GENERATIE.fetch_add(1, Ordering::SeqCst) + 1;
+    *OPNAME.lock().unwrap() = Some(Opname { generatie, stappen: vec![], laatste_venster: 0, privacy: PrivacyStatus::Veilig });
     BEZIG.store(true, Ordering::SeqCst);
     // The hook needs its own thread with a message loop.
     let (klaar_tx, klaar_rx) = mpsc::channel::<bool>();
@@ -175,18 +193,28 @@ pub fn foutje() -> String {
     }
 }
 
-fn wachtwoord_vak(voor: HWND) -> bool {
+fn wachtwoord_vak(k: &Toets) -> PrivacyStatus {
+    if k.native == PrivacyStatus::Wachtwoord {
+        return PrivacyStatus::Wachtwoord;
+    }
+    if k.native == PrivacyStatus::Onbekend || k.focus == 0 {
+        return PrivacyStatus::Onbekend;
+    }
+    let voor = HWND(k.voor as _);
+    let focus = HWND(k.focus as _);
     unsafe {
         let draad = GetWindowThreadProcessId(voor, None);
         let mut info = GUITHREADINFO { cbSize: std::mem::size_of::<GUITHREADINFO>() as u32, ..Default::default() };
-        if GetGUIThreadInfo(draad, &mut info).is_ok() && !info.hwndFocus.0.is_null() {
-            let stijl = GetWindowLongW(info.hwndFocus, GWL_STYLE) as u32;
-            if stijl & 0x20 != 0 && computer::klasse(info.hwndFocus).to_lowercase().contains("edit") {
-                return true;
-            }
+        if draad == 0 || GetForegroundWindow() != voor || GetGUIThreadInfo(draad, &mut info).is_err() || info.hwndFocus != focus {
+            return PrivacyStatus::Onbekend;
         }
+        let native = native_privacy(&computer::klasse(focus), GetWindowLongW(focus, GWL_STYLE) as u32);
+        let uia = crate::uia::focus_is_wachtwoord(k.voor, k.focus);
+        if GetForegroundWindow() != voor || GetGUIThreadInfo(draad, &mut info).is_err() || info.hwndFocus != focus {
+            return PrivacyStatus::Onbekend;
+        }
+        bepaal_privacy(native, uia)
     }
-    crate::uia::focus_is_wachtwoord()
 }
 
 fn toets_tekst(vk: u32) -> Option<String> {
@@ -239,9 +267,21 @@ fn verwerk(k: Toets) {
     if k.ctrl && k.alt && matches!(k.vk, 0x4B | 0x08 | 0x1B | 0x50) {
         return;
     }
-    let ww = !k.ctrl && !k.alt && !k.win && wachtwoord_vak(voor);
+    // A slow UIA check from a previous recording may finish after restart.
+    // Do not let its queued keys enter the new recording (or query after pause).
+    {
+        let g = OPNAME.lock().unwrap();
+        if !g.as_ref().is_some_and(|o| o.generatie == k.generatie && o.privacy != PrivacyStatus::Onbekend) {
+            return;
+        }
+    }
+    let privacy = wachtwoord_vak(&k);
     let mut g = OPNAME.lock().unwrap();
     let Some(o) = g.as_mut() else { return };
+    // Once privacy was unknown, do not silently resume later in the session.
+    if o.generatie != k.generatie || o.privacy == PrivacyStatus::Onbekend {
+        return;
+    }
     // Different window: a step "wait for this window".
     if o.laatste_venster != k.voor {
         o.laatste_venster = k.voor;
@@ -251,17 +291,22 @@ fn verwerk(k: Toets) {
         }
         o.stappen.push(st);
     }
-    if ww {
-        // Never remember a password: only a place where the user must type it themselves.
-        if !o.wachtwoord || !o.stappen.last().is_some_and(|s| s.get("password").is_some()) {
-            o.stappen.push(json!({"password": true}));
-            o.wachtwoord = true;
+    if privacy != PrivacyStatus::Veilig {
+        if privacy != o.privacy {
+            if privacy == PrivacyStatus::Wachtwoord {
+                o.stappen.push(json!({"password": true}));
+            }
+            o.privacy = privacy;
             drop(g);
-            zeg(t("Dit is een wachtwoordvak: dat onthoud ik niet.", "This is a password field: I do not remember that."));
+            zeg(if privacy == PrivacyStatus::Wachtwoord {
+                t("Dit is een wachtwoordvak: dat onthoud ik niet.", "This is a password field: I do not remember that.")
+            } else {
+                t("Ik kan niet zien of dit een wachtwoordvak is. Meekijken is gepauzeerd. Stop en begin opnieuw om verder te gaan.", "I cannot tell whether this is a password field. Watching is paused. Stop and start again to continue.")
+            });
         }
         return;
     }
-    o.wachtwoord = false;
+    o.privacy = PrivacyStatus::Veilig;
     let gewone_letter = !k.ctrl && !k.alt && !k.win;
     // Control Z: the previous step was apparently wrong, so remove it (and Ctrl+Z itself too).
     if k.ctrl && !k.alt && !k.shift && k.vk == 0x5A {

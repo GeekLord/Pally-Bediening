@@ -1,10 +1,11 @@
 # Changes in Pally Bediening
 
-## Unreleased (work in progress)
+## Version 0.0.0.5 (test version, work in progress)
 
 - Started hardening emergency stop, intentional Exit, Office close, deletion permissions and target-window checks. These changes still need Windows integration testing.
 - Actionable replies and notifications are handled separately. Diagnostics now use a separate metadata-only log, and exporting it requires confirmation. Older logs may contain sensitive data and remain on disk.
-- Teaching may not reliably recognise every password field. Stop watching before entering sensitive information.
+- Teaching pauses if field privacy cannot be verified. Many applications may not be supported; stop watching before entering sensitive information.
+- Automatic Dropbox links are temporarily disabled to avoid sharing stale clipboard contents or overwriting newer clipboard data. Create links in Dropbox yourself.
 
 ## Version 0.0.0.4 (11 December 2026), test version
 

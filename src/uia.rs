@@ -484,13 +484,24 @@ pub fn vul_veld(h: HWND, namen: &[&str], tekst: &str) -> Result<String, String> 
     Err(laatste)
 }
 
-/// Is the focus now in a password field? (For watch-along: never remember passwords.)
-pub fn focus_is_wachtwoord() -> bool {
-    met_limiet(2, "Checking the focus", |st| unsafe {
+/// Return an error rather than assuming a field is safe if UIA cannot verify it.
+/// The focus must still be the native control recorded by the keyboard hook.
+pub fn focus_is_wachtwoord(venster: isize, focus: isize) -> Result<bool, String> {
+    met_limiet(2, "Checking the focus", move |st| unsafe {
+        use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
+        if GetForegroundWindow().0 as isize != venster {
+            return Err("Focus changed.".into());
+        }
         let f = st.auto.GetFocusedElement().map_err(|e| e.to_string())?;
-        Ok(f.CurrentIsPassword().map(|b| b.as_bool()).unwrap_or(false))
+        if f.CurrentNativeWindowHandle().map_err(|e| e.to_string())?.0 as isize != focus {
+            return Err("Focus changed.".into());
+        }
+        let password = f.CurrentIsPassword().map_err(|e| e.to_string())?.as_bool();
+        if GetForegroundWindow().0 as isize != venster {
+            return Err("Focus changed.".into());
+        }
+        Ok(password)
     })
-    .unwrap_or(false)
 }
 
 pub fn focus() -> String {

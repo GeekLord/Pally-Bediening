@@ -27,7 +27,7 @@ Pally Bediening is made by Jaap Wortel (jaap.wortel@gmail.com). This statement e
 
 ## Making links
 
-When you ask Pally for a link to a file or folder in your Dropbox, the Dropbox app on your computer makes that link. Anyone who has the link can open the file. The program makes the link shorter with TinyURL (tinyurl.com): TinyURL then sees the Dropbox link, nothing else. The link goes to Pally, so Pally can pass it on.
+Automatic Dropbox link creation is temporarily unavailable. Create and share links yourself in Dropbox. Anyone who has a link may be able to open the file. The program does not send links to TinyURL while this feature is disabled.
 
 ## Email the maker
 
