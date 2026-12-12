@@ -15,10 +15,11 @@
 //!   with SYSTEM's DPAPI.
 
 use crate::basis::{self, t};
+use crate::werk::{Overdracht, Werk};
 use serde::{Deserialize, Serialize};
 use std::io::{BufRead, BufReader, Write};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
 use std::time::{Duration, Instant};
 use windows::core::{HSTRING, PCWSTR, PWSTR};
@@ -316,7 +317,7 @@ unsafe extern "system" fn dienst_main(_: u32, _: *mut PWSTR) {
     }
     zet_status(SERVICE_RUNNING);
     gebruik_data_map();
-    basis::schrijf(&format!("Service started (version {}).", basis::VERSIE));
+    basis::schrijf("Service started.");
     let dienst = Arc::new(Dienst::nieuw());
     {
         let d = dienst.clone();
@@ -336,8 +337,8 @@ struct Hulpje {
 
 struct Dienst {
     hulpje: Mutex<Option<Hulpje>>,
-    /// How many normal programs are connected (so someone is signed in and the program is running).
-    programma_aanwezig: AtomicU32,
+    /// Serialize role changes with connections and explicit Exit notifications.
+    overdracht: Mutex<Overdracht>,
     /// What the helper should do now: ask Pally (true) or wait.
     hulpje_vraagt: AtomicBool,
     eigen_hash: Option<Vec<u8>>,
@@ -351,7 +352,7 @@ impl Dienst {
     fn nieuw() -> Dienst {
         Dienst {
             hulpje: Mutex::new(None),
-            programma_aanwezig: AtomicU32::new(0),
+            overdracht: Mutex::new(Overdracht::nieuw(data_map())),
             hulpje_vraagt: AtomicBool::new(false),
             eigen_hash: std::env::current_exe().ok().and_then(|p| hash_bestand(&p)),
         }
@@ -387,27 +388,28 @@ impl Dienst {
                 self.stop_hulpje();
                 match start_hulpje(sessie) {
                     Ok(h) => {
-                        basis::schrijf(&format!("Helper started in session {sessie}."));
+                        basis::schrijf("Helper started.");
                         *self.hulpje.lock().unwrap() = Some(h);
                     }
-                    Err(e) => basis::fout("Service: starting helper", e),
+                    Err(_) => basis::fout("Service: starting helper"),
                 }
             }
-            // Ask Pally when the normal program is not there, Pally is linked, and remote access is on.
-            basis::zet_eigen_map(data_map()); // instellingen opnieuw lezen
-            let moet = self.programma_aanwezig.load(Ordering::SeqCst) == 0 && crate::pally::gekoppeld() && crate::gesprek::afstand_aan();
+            basis::zet_eigen_map(data_map()); // reread settings
+            let rol = self.overdracht.lock().unwrap();
+            let moet = rol.mag_overnemen() && crate::pally::gekoppeld() && crate::gesprek::afstand_aan();
             if moet != self.hulpje_vraagt.load(Ordering::SeqCst) || laatst_gezegd.elapsed() > Duration::from_secs(60) {
                 if self.naar_hulpje(&Bericht::nieuw("rol", if moet { "vragen" } else { "wachten" })) {
                     if moet != self.hulpje_vraagt.swap(moet, Ordering::SeqCst) {
                         basis::schrijf(if moet {
                             "The normal program is not running: the helper now asks Pally for actions itself."
                         } else {
-                            "The normal program is running (or Pally is not linked): the helper waits."
+                            "The helper waits for a handoff."
                         });
                     }
                     laatst_gezegd = Instant::now();
                 }
             }
+            drop(rol);
             std::thread::sleep(Duration::from_secs(2));
         }
     }
@@ -431,8 +433,8 @@ impl Dienst {
                     let ruw = h.0 as isize;
                     std::thread::spawn(move || d.behandel_programma(HANDLE(ruw as _)));
                 }
-                Err(e) => {
-                    basis::fout("Service: waiting for the program", e);
+                Err(_) => {
+                    basis::fout("Service: waiting for the program");
                     std::thread::sleep(Duration::from_secs(5));
                 }
             }
@@ -454,7 +456,20 @@ impl Dienst {
             return;
         }
         let Ok(mut schrijver) = bestand.try_clone() else { return };
-        self.programma_aanwezig.fetch_add(1, Ordering::SeqCst);
+        {
+            let mut rol = self.overdracht.lock().unwrap();
+            if rol.verbinden().is_err() {
+                basis::schrijf("Service: helper remains paused after restart.");
+            }
+            // Cancel any check-in already in progress, not just the next one.
+            if self.hulpje_vraagt.load(Ordering::SeqCst) {
+                if self.naar_hulpje(&Bericht::nieuw("rol", "wachten")) {
+                    self.hulpje_vraagt.store(false, Ordering::SeqCst);
+                } else {
+                    self.stop_hulpje();
+                }
+            }
+        }
         let _ = schrijver.write_all(Bericht::nieuw("welkom", "").regel().as_bytes());
         for regel in BufReader::new(bestand).lines() {
             let Ok(regel) = regel else { break };
@@ -464,7 +479,7 @@ impl Dienst {
                 break;
             }
         }
-        self.programma_aanwezig.fetch_sub(1, Ordering::SeqCst);
+        self.overdracht.lock().unwrap().verbreken();
     }
 
     /// One request from the normal program. What comes in (password, key, text) never goes in the log.
@@ -472,6 +487,10 @@ impl Dienst {
         let ok = |tekst: &str| Bericht::nieuw("ok", tekst);
         let fout = |tekst: &str| Bericht::nieuw("fout", tekst);
         match b.t.as_str() {
+            "afsluiten" => match self.overdracht.lock().unwrap().afsluiten() {
+                Ok(()) => ok(""),
+                Err(_) => fout("Could not pause the sign-in helper."),
+            },
             "sleutel" => {
                 // The link with Pally: the newest wins (the helper may have refreshed it too).
                 crate::pally::neem_over(&b.tekst);
@@ -643,6 +662,15 @@ fn vraag_dienst(b: &Bericht) -> Result<Bericht, String> {
     }
 }
 
+/// Do not silently let the helper take over after the user chose Exit. Wait
+/// for acknowledgement before disconnecting. The caller runs off the UI thread.
+pub fn pauzeer_bij_afsluiten() -> bool {
+    if !verbonden() && !geinstalleerd() {
+        return true;
+    }
+    vraag_dienst(&Bericht::nieuw("afsluiten", "")).is_ok_and(|b| b.t == "ok")
+}
+
 /// Sends keys ("toetsen"), text ("typ") or "inloggen" to the helper on the secure screen.
 pub fn stuur(soort: &str, tekst: &str) -> Result<(), String> {
     let a = vraag_dienst(&Bericht::nieuw(soort, tekst))?;
@@ -715,8 +743,8 @@ pub fn start_koppeling() {
                     MET_DIENST.store(true, Ordering::SeqCst);
                     basis::schrijf("Connected to the service: the sign-in screen, lock screen and admin prompts can be controlled.");
                 }
-                if let Err(e) = deel_alles() {
-                    basis::schrijf(&format!("Service: {}", e));
+                if deel_alles().is_err() {
+                    basis::fout("service communication");
                 }
                 std::thread::sleep(Duration::from_secs(20));
             }
@@ -797,7 +825,7 @@ pub fn draai_hulpje() {
     gebruik_data_map();
     crate::gesprek::INLOGSCHERM.store(true, Ordering::SeqCst);
     basis::schrijf("Helper started on the secure desktop.");
-    let vragen = Arc::new(AtomicBool::new(false));
+    let vragen = Arc::new(Werk::nieuw());
     // Keys and text from the normal program, on their own thread (no windows, so it can switch desktops).
     let (tx, rx) = mpsc::channel::<Bericht>();
     std::thread::spawn(move || {
@@ -829,7 +857,11 @@ pub fn draai_hulpje() {
         let Ok(regel) = regel else { break };
         let Ok(b) = serde_json::from_str::<Bericht>(&regel) else { continue };
         if b.t == "rol" {
-            vragen.store(b.tekst == "vragen", Ordering::SeqCst);
+            if b.tekst == "vragen" {
+                vragen.start();
+            } else {
+                vragen.pauzeer();
+            }
         } else {
             let _ = tx.send(b);
         }
@@ -838,55 +870,44 @@ pub fn draai_hulpje() {
 }
 
 /// While nobody is signed in: regularly ask Pally whether something was requested via WhatsApp.
-fn vraag_lus(vragen: Arc<AtomicBool>) {
-    use crate::gesprek::{self, Gesprek, Herkomst, Keuze, Wie};
-    let mut recent: Vec<(String, Instant)> = vec![];
-    let mut sinds: Option<chrono::DateTime<chrono::Local>> = None;
+fn vraag_lus(vragen: Arc<Werk>) {
+    use crate::gesprek::{self, Gesprek, Herkomst, Keuze};
+    let mut recent = vec![];
+    let mut sinds = None;
     let mut volgende = Instant::now() + Duration::from_secs(20);
-    let g = Gesprek {
-        pally: Arc::new(crate::pally::Pally),
-        stop: Arc::new(AtomicBool::new(false)),
-        toon: Box::new(|wie: Wie, tekst: &str| {
-            if wie == Wie::Computer {
-                basis::schrijf(&format!("Helper: {}", basis::kort(tekst, 200)));
-            }
-        }),
-        melding: Box::new(|_: &str| {}),
-        // Remotely nobody asks for permission on screen: the afstandtoestemming setting decides.
-        vraag: Box::new(|_, _, _| Keuze::Nee),
-    };
     loop {
         std::thread::sleep(Duration::from_secs(1));
-        if !vragen.load(Ordering::SeqCst) {
+        let Some(stop) = vragen.sein() else {
             sinds = None;
             continue;
-        }
+        };
         if Instant::now() < volgende {
             continue;
         }
         basis::zet_eigen_map(data_map());
         volgende = Instant::now() + Duration::from_secs(gesprek::afstand_interval());
-        let nu = chrono::Local::now();
-        let stop = AtomicBool::new(false);
-        let antwoord = match crate::pally::Bron::stuur(&crate::pally::Pally, &gesprek::afstand_vraag(sinds), &stop, &|_| {}) {
-            Ok(Some(a)) => a,
-            Ok(None) => continue,
-            Err(e) => {
-                basis::schrijf(&format!("Helper: asking Pally failed: {}", e));
+        let g = Gesprek {
+            pally: Arc::new(crate::pally::Pally),
+            stop,
+            toon: Box::new(|_, _| {}),
+            melding: Box::new(|_| {}),
+            vraag: Box::new(|_, _, _| Keuze::Nee),
+        };
+        let opdrachten = match g.kijk(&mut sinds, &mut recent) {
+            Ok(opdrachten) => opdrachten,
+            Err(_) => {
+                basis::schrijf("Helper: asking Pally failed.");
                 continue;
             }
         };
-        sinds = Some(nu);
-        let gelezen = gesprek::afstand_lees(&antwoord, &mut recent);
-        if !gelezen.niet_bevestigd.is_empty() {
-            basis::schrijf("Helper: WhatsApp request not confirmed yet; Pally will ask for yes first.");
-            let _ = crate::pally::Bron::stuur(&crate::pally::Pally, &gesprek::afstand_eerst_bevestigen(&gelezen.niet_bevestigd), &stop, &|_| {});
-        }
-        for opdracht in gelezen.bevestigd {
+        for opdracht in opdrachten {
+            if g.gestopt() {
+                break;
+            }
             volg_invoer();
             basis::schrijf("Helper: WhatsApp request on the sign-in screen.");
             let (r, gedaan) = g.vraag(&opdracht, Herkomst::OpAfstand);
-            let _ = crate::pally::Bron::stuur(&crate::pally::Pally, &gesprek::afstand_klaar(&opdracht, &r, &gedaan), &stop, &|_| {});
+            let _ = g.stuur_stil(&gesprek::afstand_klaar(&opdracht, &r, &gedaan));
         }
     }
 }

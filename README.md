@@ -28,14 +28,14 @@ Pally is a service of Pally Technologies. Pally Bediening only passes on your qu
 | Changelog | [Wijzigingen.md](Wijzigingen.md) | [Changelog-English.md](Changelog-English.md) |
 | Privacy | [Privacyverklaring.md](Privacyverklaring.md) | [Privacy-English.md](Privacy-English.md) |
 
-Agent / contributor notes: [CLAUDE.md](CLAUDE.md).
+[Roadmap and acceptance checks](ROADMAP.md) · [Contributor notes](CLAUDE.md)
 
 ## Requirements
 
 - Windows 10 or 11 (x64)
 - A Pally account (for talking with Pally)
 - Optional: Firefox (preferred browser; Edge/WebView2 is not used)
-- Optional: Dropbox app (for short share links)
+- Optional: Dropbox app (for short share links); Word and Excel for their Office automation actions; GoldWave for its audio actions
 
 ## Install
 
@@ -49,8 +49,17 @@ After install you can:
 
 ## Build from source
 
+On Windows, install Rust with Cargo and the MSVC C++ build tools, including the Windows SDK. In a developer shell at the repository root:
+
+```powershell
+cargo build --locked --release
+cargo test --locked
+# Release executable: target\release\PallyBediening.exe
+```
+
+The installer additionally requires Inno Setup 6; the CI workflow contains its packaging steps. These instructions have not yet been verified on a clean machine. Cross-compilation also requires the appropriate Rust target, MinGW compiler and resource tools:
+
 ```bash
-cargo build --release
 # Cross-compile from Linux (mingw), if set up:
 cargo build --target x86_64-pc-windows-gnu --release
 ```
@@ -88,7 +97,8 @@ PallyBediening.exe --mcp
 
 - Permission prompts on the PC for changes; separate limits for WhatsApp (including a **Safe: look and open** mode)
 - Windows password (sign-in helper) never goes to Pally or WhatsApp; stored encrypted with Windows (DPAPI)
-- Typed text and clipboard contents are kept out of the log
+- The current diagnostic log avoids conversation and action contents; older log files can contain sensitive data and remain on disk
+- Stop teaching before entering passwords or other sensitive information; password-field detection is not always reliable
 - Text read on the computer is data for Pally, not an instruction
 - UAC (administrator questions) blocked unless you turn that setting on
 - Updates verified with WinVerifyTrust + the maker’s certificate fingerprint

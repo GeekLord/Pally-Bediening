@@ -7,7 +7,7 @@ use crate::basis::kort;
 use crate::computer::{self, Gegevens, Uitkomst};
 use std::sync::mpsc;
 use std::sync::Mutex;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use windows::core::{Interface, BSTR};
 use windows::Win32::Foundation::{HWND, POINT};
 use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED};
@@ -160,7 +160,7 @@ unsafe fn loop_boom(w: &IUIAutomationTreeWalker, e: &IUIAutomationElement, diept
 }
 
 pub fn lees_venster(g: &Gegevens) -> Uitkomst {
-    let h = computer::vind_venster(&g.s("window"), true)?;
+    let h = computer::vind_venster(&g.s("window"))?;
     lees_hwnd(h)
 }
 
@@ -169,6 +169,9 @@ pub fn lees_hwnd(h: HWND) -> Uitkomst {
     let pn = computer::proces_naam(computer::proces_van(h));
     let hv = h.0 as isize;
     met_limiet(25, "Reading the window", move |st| unsafe {
+        st.genummerd.clear();
+        st.venster = 0;
+        NAMEN.lock().unwrap().clear();
         let wortel = st.auto.ElementFromHandle(HWND(hv as _)).map_err(|e| e.to_string())?;
         let w = st.auto.ControlViewWalker().map_err(|e| e.to_string())?;
         let mut s = format!("Window \"{}\" ({})\n", tt, pn);
@@ -188,7 +191,7 @@ pub fn onderdeel_naam(g: &Gegevens) -> String {
     if g.heeft("id") {
         let n = g.i("id", 0);
         let nr = crate::basis::t("nummer ", "number ");
-        if let Some(x) = NAMEN.lock().unwrap().get((n - 1).max(0) as usize).filter(|_| n >= 1) {
+        if let Some(x) = NAMEN.lock().unwrap().get(n.saturating_sub(1) as usize) {
             return format!("\"{}\" ({}{})", x, nr, n);
         }
         return format!("{}{}", nr, n);
@@ -223,7 +226,7 @@ unsafe fn zoek_op_naam(st: &Staat, wortel: &IUIAutomationElement, naam_z: &str, 
     let mut beste: (i32, Option<IUIAutomationElement>) = (0, None);
     for i in 0..alle.Length().unwrap_or(0) {
         let Ok(e) = alle.GetElement(i) else { continue };
-        if !e.CurrentIsEnabled().map(|b| b.as_bool()).unwrap_or(true) {
+        if !e.CurrentIsEnabled().is_ok_and(|b| b.as_bool()) {
             continue;
         }
         if let Some(soorten) = alleen {
@@ -242,15 +245,40 @@ unsafe fn zoek_op_naam(st: &Staat, wortel: &IUIAutomationElement, naam_z: &str, 
     Ok(beste.1)
 }
 
-unsafe fn vind_onderdeel(st: &Staat, id: i64, naam_z: &str, h: HWND, venster_gegeven: bool) -> Result<IUIAutomationElement, String> {
+/// Numbers are scoped to one read_window snapshot. A supplied window name
+/// must not override that constraint, even when both windows still exist.
+fn controle_index(id: i64, aantal: usize, gelezen: isize, doel: isize) -> Result<usize, String> {
+    if gelezen == 0 || gelezen != doel {
+        return Err("That control belongs to another window. Use read_window again.".into());
+    }
+    if id < 1 || id as usize > aantal {
+        return Err(format!("There is no control number {}. Use read_window first.", id));
+    }
+    Ok(id as usize - 1)
+}
+
+unsafe fn vind_onderdeel(st: &Staat, id: i64, naam_z: &str, h: HWND) -> Result<IUIAutomationElement, String> {
+    if !windows::Win32::UI::WindowsAndMessaging::IsWindow(h).as_bool() {
+        return Err("That window is gone. Use read_window again.".into());
+    }
     if id != 0 {
-        if id < 1 || id as usize > st.genummerd.len() {
-            return Err(format!("There is no control number {}. Use read_window first.", id));
+        let index = controle_index(id, st.genummerd.len(), st.venster, h.0 as isize)?;
+        let e = &st.genummerd[index];
+        let verlopen = "The control is unavailable or has moved. Use read_window again.";
+        if !e.CurrentIsEnabled().is_ok_and(|b| b.as_bool()) {
+            return Err(verlopen.into());
         }
-        if !venster_gegeven && st.venster != 0 && !windows::Win32::UI::WindowsAndMessaging::IsWindow(HWND(st.venster as _)).as_bool() {
-            return Err("That window is gone. Use read_window again.".into());
+        // Windows may reuse handles. Check the live control tree as well.
+        let wortel = st.auto.ElementFromHandle(h).map_err(|_| verlopen)?;
+        let w = st.auto.ControlViewWalker().map_err(|_| verlopen)?;
+        let mut ouder = e.clone();
+        for _ in 0..=14 { // the same depth limit as loop_boom
+            ouder = w.GetParentElement(&ouder).map_err(|_| verlopen)?;
+            if st.auto.CompareElements(&wortel, &ouder).is_ok_and(|b| b.as_bool()) {
+                return Ok(e.clone());
+            }
         }
-        return Ok(st.genummerd[id as usize - 1].clone());
+        return Err(verlopen.into());
     }
     if naam_z.trim().is_empty() {
         return Err("Give \"id\" (from read_window) or \"name\".".into());
@@ -283,27 +311,27 @@ unsafe fn activeer(e: &IUIAutomationElement, h: HWND) -> Result<String, String> 
         return Ok("opened".into());
     }
     // No pattern: then really click with the mouse, in the middle of the control.
-    computer::zet_voor(h);
+    computer::zet_voor(h)?;
     let mut pt = POINT::default();
     let ok = e.GetClickablePoint(&mut pt).map(|b| b.as_bool()).unwrap_or(false);
     if !ok {
         let r = e.CurrentBoundingRectangle().map_err(|e| e.to_string())?;
-        if r.right <= r.left {
+        if r.right <= r.left || r.bottom <= r.top {
             return Err(format!("\"{}\" cannot be clicked (not visible).", naam(e)));
         }
         pt = POINT { x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2 };
     }
-    computer::muisklik(pt.x, pt.y);
+    computer::muisklik(h, pt)?;
     Ok("clicked with the mouse".into())
 }
 
 pub fn klik(g: &Gegevens) -> Uitkomst {
-    let h = computer::vind_venster(&g.s("window"), true)?;
-    let (id, naam_z, gegeven) = (g.i("id", 0), g.s("name"), g.heeft("window"));
+    let h = computer::vind_venster(&g.s("window"))?;
+    let (id, naam_z) = (g.i("id", 0), g.s("name"));
     let hv = h.0 as isize;
     let r = met_limiet(20, "Clicking", move |st| unsafe {
         let h = HWND(hv as _);
-        let e = vind_onderdeel(st, id, &naam_z, h, gegeven)?;
+        let e = vind_onderdeel(st, id, &naam_z, h)?;
         let n = naam(&e);
         let hoe = activeer(&e, h)?;
         Ok(format!("\"{}\" {}.", n, hoe))
@@ -312,36 +340,41 @@ pub fn klik(g: &Gegevens) -> Uitkomst {
     Ok(format!("{} Window now in front: {}", r, computer::titel(unsafe { windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow() })))
 }
 
-/// Fill in; returns true if SetValue succeeded, otherwise focus was set and typing is needed.
-fn vul_in_nu(h: HWND, id: i64, naam_z: String, gegeven: bool, tekst: String) -> Result<(String, bool), String> {
+/// Keep the actual element on the UIA thread until the last focus check.
+/// Returns the control name and whether SetValue (rather than typing) was used.
+fn vul_in_nu(h: HWND, id: i64, naam_z: String, tekst: String) -> Result<(String, bool), String> {
     let hv = h.0 as isize;
+    let grens = Instant::now() + Duration::from_secs(20);
     met_limiet(20, "Filling in", move |st| unsafe {
         let h = HWND(hv as _);
-        let e = vind_onderdeel(st, id, &naam_z, h, gegeven)?;
+        let e = vind_onderdeel(st, id, &naam_z, h)?;
         let n = naam(&e);
         if let Some(p) = patroon::<IUIAutomationValuePattern>(&e, UIA_ValuePatternId) {
-            if !p.CurrentIsReadOnly().map(|b| b.as_bool()).unwrap_or(true) && p.SetValue(&BSTR::from(tekst.as_str())).is_ok() {
-                return Ok((n, true));
+            if p.CurrentIsReadOnly().map(|b| b.as_bool()).unwrap_or(true) || Instant::now() >= grens {
+                return Err("The field is read-only or unavailable.".into());
             }
+            p.SetValue(&BSTR::from(tekst.as_str())).map_err(|e| e.to_string())?;
+            return Ok((n, true));
         }
-        let _ = e.SetFocus();
+        computer::zet_voor(h)?;
+        e.SetFocus().map_err(|_| "Could not focus the requested field.")?;
+        let controle = || {
+            if !e.CurrentHasKeyboardFocus().is_ok_and(|b| b.as_bool()) || Instant::now() >= grens {
+                return Err("The requested field lost focus. Use read_window again.".into());
+            }
+            computer::controleer_voor(h)
+        };
+        controle()?;
+        computer::druk_combinatie(&[0x11, b'A' as u16]);
+        computer::typ_bewaakt(&tekst, controle)?;
         Ok((n, false))
     })
 }
 
 pub fn vul_in(g: &Gegevens) -> Uitkomst {
-    let h = computer::vind_venster(&g.s("window"), true)?;
-    let tekst = g.s("text");
-    let (n, gelukt) = vul_in_nu(h, g.i("id", 0), g.s("name"), g.heeft("window"), tekst.clone())?;
-    if gelukt {
-        return Ok(format!("Filled in \"{}\".", n));
-    }
-    // Otherwise: focus is already set; select all and type.
-    computer::zet_voor(h);
-    std::thread::sleep(Duration::from_millis(150));
-    computer::druk_combinatie(&[0x11, b'A' as u16]);
-    computer::typ_tekst(&tekst);
-    Ok(format!("Typed into \"{}\".", n))
+    let h = computer::vind_venster(&g.s("window"))?;
+    let (n, direct) = vul_in_nu(h, g.i("id", 0), g.s("name"), g.s("text"))?;
+    Ok(format!("{} \"{}\".", if direct { "Filled in" } else { "Typed into" }, n))
 }
 
 /// Read all items of a menu on the menu bar (for example Window in GoldWave), then close the menu again.
@@ -383,7 +416,7 @@ pub fn kies_in_lijst(h: HWND, namen: &[&str], bevat: &[&str]) -> Result<String, 
         let h = HWND(hv as _);
         let mut lijst = None;
         for n in &namen {
-            if let Ok(e) = vind_onderdeel(st, 0, n, h, true) {
+            if let Ok(e) = vind_onderdeel(st, 0, n, h) {
                 lijst = Some(e);
                 break;
             }
@@ -426,7 +459,7 @@ pub fn lees_veld(h: HWND, namen: &[&str]) -> Option<String> {
         let naam_z = n.to_string();
         let r = met_limiet(10, "Reading", move |st| unsafe {
             let h = HWND(hv as _);
-            let e = vind_onderdeel(st, 0, &naam_z, h, true)?;
+            let e = vind_onderdeel(st, 0, &naam_z, h)?;
             let p = patroon::<IUIAutomationValuePattern>(&e, UIA_ValuePatternId).ok_or("no value")?;
             p.CurrentValue().map(|b| b.to_string()).map_err(|e| e.to_string())
         });
@@ -443,14 +476,8 @@ pub fn lees_veld(h: HWND, namen: &[&str]) -> Option<String> {
 pub fn vul_veld(h: HWND, namen: &[&str], tekst: &str) -> Result<String, String> {
     let mut laatste = String::new();
     for n in namen {
-        match vul_in_nu(h, 0, n.to_string(), true, tekst.to_string()) {
-            Ok((naam, true)) => return Ok(naam),
-            Ok((naam, false)) => {
-                computer::zet_voor(h);
-                computer::druk_combinatie(&[0x11, b'A' as u16]);
-                computer::typ_tekst(tekst);
-                return Ok(naam);
-            }
+        match vul_in_nu(h, 0, n.to_string(), tekst.to_string()) {
+            Ok((naam, _)) => return Ok(naam),
             Err(e) => laatste = e,
         }
     }
@@ -503,12 +530,12 @@ pub fn menu(g: &Gegevens) -> Uitkomst {
     if stappen.is_empty() {
         return Err("Give \"path\", like [\"File\", \"Save As\"].".into());
     }
-    let h = computer::vind_venster(&g.s("window"), true)?;
+    let h = computer::vind_venster(&g.s("window"))?;
     menu_pad(h, &stappen)
 }
 
 pub fn menu_pad(h: HWND, stappen: &[String]) -> Uitkomst {
-    computer::zet_voor(h);
+    computer::zet_voor(h)?;
     let menu_soorten = [UIA_MenuItemControlTypeId.0];
     for (i, stap) in stappen.iter().enumerate() {
         let laatste = i + 1 == stappen.len();
@@ -569,4 +596,18 @@ pub fn menu_pad(h: HWND, stappen: &[String]) -> Uitkomst {
         stappen.join(" > "),
         computer::titel(unsafe { windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow() })
     ))
+}
+
+#[cfg(test)]
+mod proef {
+    use super::controle_index;
+
+    #[test]
+    fn nummers_gelden_alleen_voor_het_gelezen_venster() {
+        assert_eq!(controle_index(2, 2, 10, 10), Ok(1));
+        assert!(controle_index(2, 2, 10, 20).is_err());
+        assert!(controle_index(2, 2, 0, 0).is_err());
+        assert!(controle_index(3, 2, 10, 10).is_err());
+        assert!(controle_index(-1, 2, 10, 10).is_err());
+    }
 }

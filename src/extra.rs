@@ -100,7 +100,7 @@ try {
     let tekst = String::from_utf8_lossy(&uit.stdout).to_string();
     let lang = tekst.lines().find_map(|r| r.trim().strip_prefix("LINK: ").map(|s| s.trim().to_string())).unwrap_or_default();
     if !lang.starts_with("http") {
-        basis::fout("make link", basis::kort(&tekst, 200));
+        basis::fout("make link");
         return Err("Dropbox did not make a link. Is the Dropbox app running and signed in? The file may also still be syncing; try again in a minute.".into());
     }
     let kort = verkort(&lang).unwrap_or_else(|| lang.clone());
@@ -126,17 +126,18 @@ fn verkort(lang: &str) -> Option<String> {
 
 // ---------------------------------------------------------------- [X01] text on the screen (OCR)
 
-fn foto(h: HWND) -> Result<(i32, i32, Vec<u8>), String> {
+fn foto(doel: Option<HWND>) -> Result<(i32, i32, Vec<u8>), String> {
     use windows::Win32::Foundation::RECT;
     use windows::Win32::Graphics::Gdi::*;
     use windows::Win32::UI::WindowsAndMessaging::*;
     unsafe {
-        let (x, y, b, hg) = if h.0.is_null() {
-            (GetSystemMetrics(SM_XVIRTUALSCREEN), GetSystemMetrics(SM_YVIRTUALSCREEN), GetSystemMetrics(SM_CXVIRTUALSCREEN), GetSystemMetrics(SM_CYVIRTUALSCREEN))
-        } else {
+        let (x, y, b, hg) = if let Some(h) = doel {
+            computer::controleer_voor(h)?;
             let mut r = RECT::default();
             GetWindowRect(h, &mut r).map_err(|e| e.to_string())?;
             (r.left, r.top, r.right - r.left, r.bottom - r.top)
+        } else {
+            (GetSystemMetrics(SM_XVIRTUALSCREEN), GetSystemMetrics(SM_YVIRTUALSCREEN), GetSystemMetrics(SM_CXVIRTUALSCREEN), GetSystemMetrics(SM_CYVIRTUALSCREEN))
         };
         if b <= 0 || hg <= 0 {
             return Err("The window is not visible (minimized?). Use focus_window first.".into());
@@ -185,18 +186,26 @@ pub fn herken(b: i32, h: i32, bgra: &[u8]) -> Result<String, String> {
     Ok(s)
 }
 
-fn lees_scherm(g: &Gegevens) -> Uitkomst {
-    let h = if g.b("whole_screen") {
-        HWND::default()
-    } else {
-        let h = computer::vind_venster(&g.s("window"), false)?;
-        if !h.0.is_null() {
-            computer::zet_voor(h);
-            std::thread::sleep(std::time::Duration::from_millis(400));
+/// Only an explicit whole-screen request may bypass window selection.
+fn schermdoel(g: &Gegevens) -> Result<Option<HWND>, String> {
+    if g.b("whole_screen") {
+        if !g.s("window").trim().is_empty() {
+            return Err("Choose a window or the whole screen, not both.".into());
         }
-        h
-    };
-    let (b, hg, buf) = foto(h)?;
+        return Ok(None);
+    }
+    let h = computer::naar_doel(g)?;
+    std::thread::sleep(std::time::Duration::from_millis(400));
+    computer::controleer_voor(h)?;
+    Ok(Some(h))
+}
+
+fn lees_scherm(g: &Gegevens) -> Uitkomst {
+    let doel = schermdoel(g)?;
+    let (b, hg, buf) = foto(doel)?;
+    if let Some(h) = doel {
+        computer::controleer_voor(h)?;
+    }
     let tekst = herken(b, hg, &buf)?;
     if tekst.trim().is_empty() {
         return Ok("No text found on the screen.".into());
@@ -628,4 +637,22 @@ fn deel(g: &Gegevens) -> Uitkomst {
     std::fs::copy(&bron, &naar).map_err(|e| e.to_string())?;
     onthoud(Stap::Gemaakt(naar.clone()));
     Ok(format!("Copied to {} ({}). After syncing, the user finds it in the {} app, folder \"Pally Bediening gedeeld\", and can share it from there.", naar.display(), doel.0, doel.0))
+}
+
+#[cfg(test)]
+mod proef {
+    use super::*;
+
+    #[test]
+    fn geen_ocr_van_hele_scherm_bij_ontbrekend_venster() {
+        let mut g = Gegevens::default();
+        g.0.insert("whole_screen".into(), true.into());
+        assert!(schermdoel(&g).unwrap().is_none());
+        g.0.insert("window".into(), format!("pally-test-no-window-{}", std::process::id()).into());
+        assert!(schermdoel(&g).is_err());
+        g.0.remove("whole_screen");
+        assert!(schermdoel(&g).is_err());
+        assert!(computer::zet_voor(HWND::default()).is_err());
+        assert!(computer::controleer_voor(HWND::default()).is_err());
+    }
 }

@@ -15,9 +15,9 @@ Pally Bediening is made by Jaap Wortel (jaap.wortel@gmail.com). This statement e
 
 - The key with which the program talks to your Pally account: encrypted by Windows, only for you on this computer.
 - Your settings and the log, in the folder Pally Bediening in your user folder (AppData).
-- The log shows what Pally did on your computer and whether you allowed it. What was typed, your key and passwords never go into it.
+- The current diagnostic log (`logboek-v2.txt` and its rotated copy `logboek-v2-vorige.txt`) records event times, action names and outcomes, rather than questions, replies or action contents. Earlier versions may have stored sensitive content in `logboek.txt` or other older log files; these are not automatically erased or included in the current support export. Review or delete them yourself.
 - When you turn on working on the sign-in screen: your Windows password (only if you save it), encrypted by Windows, in a folder that only Windows itself and administrators can open. It never goes to Pally, WhatsApp or anyone else.
-- Teaching: only when you let the program watch (Watch me), it remembers your keys and the windows you work in, until you say Done. What you save stays encrypted on your computer. Passwords are never remembered. Pally only sees the steps when you ask Pally to repeat or show them.
+- Teaching: only when you let the program watch (Watch me), it remembers your keys and the windows you work in, until you say Done. What you save stays encrypted on your computer. Password fields cannot always be identified reliably: stop watching before typing passwords or other sensitive information. Pally only sees the steps when you ask Pally to repeat or show them.
 
 ## What does not happen
 
@@ -31,7 +31,7 @@ When you ask Pally for a link to a file or folder in your Dropbox, the Dropbox a
 
 ## Email the maker
 
-When you choose Email the maker in the Help menu, your own email program opens. You decide what you send.
+When you choose Email the maker in the Help menu, your own email program opens. If you choose Send the log, the program asks before putting a copy on the clipboard and, if possible, the desktop. You decide what to send; review the material first.
 
 ## Removing everything
 

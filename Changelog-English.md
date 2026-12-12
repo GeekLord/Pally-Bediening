@@ -1,5 +1,11 @@
 # Changes in Pally Bediening
 
+## Unreleased (work in progress)
+
+- Started hardening emergency stop, intentional Exit, Office close, deletion permissions and target-window checks. These changes still need Windows integration testing.
+- Actionable replies and notifications are handled separately. Diagnostics now use a separate metadata-only log, and exporting it requires confirmation. Older logs may contain sensitive data and remain on disk.
+- Teaching may not reliably recognise every password field. Stop watching before entering sensitive information.
+
 ## Version 0.0.0.4 (11 December 2026), test version
 
 - New: make a short link to a file or folder in your Dropbox. For example, ask through WhatsApp: find the file report.pdf and send Marie a link. Pally Bediening finds the file, lets the Dropbox app make a link, makes it shorter with TinyURL and gives it to Pally. Anyone with the link can open the file.
@@ -37,7 +43,7 @@
 - Linking with Pally: a window with the link code, digits and letters spoken separately, and choosing Link a second time no longer makes the code invalid.
 - Pally: the program now uses the right Pally address (api.app.pally.com).
 - Help menu: View log and Send the log to the maker.
-- Teaching and repeating (menu Teach, Control Alt K): the program watches how you do something and then repeats it fast. Take mistakes out with Control Alt Backspace, by saying "mistake", or afterwards in the list. Passwords are never remembered.
+- Teaching and repeating (menu Teach, Control Alt K): the program watches how you do something and then repeats it fast. Take mistakes out with Control Alt Backspace, by saying "mistake", or afterwards in the list. The earlier claim that passwords are never remembered is not reliable; see the warning above.
 - Everything from Desktop Commander: processes, editing files, searching in files.
 - Through WhatsApp: Pally first repeats what it understood; only after your yes does your computer do it.
 - Start with Windows as administrator.

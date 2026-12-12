@@ -2,7 +2,7 @@
 //! [B01] Language: Dutch (first language) and English: t("nl", "en").
 //! [B02] Folders: %APPDATA%\Pally Bediening for settings, log and Pally's key.
 //! [B03] Settings: instellingen.txt, one key=value per line, written safely (.nieuw, .vorige).
-//! [B04] Log: everything Pally did on the computer (and whether you approved it), and the errors.
+//! [B04] Diagnostics: fixed events, action names and outcomes, and counts. No payloads.
 //!       Never in the log: Pally's key, passwords, or what is typed.
 //! [B05] Encrypt with Windows (DPAPI), only for this user on this computer.
 
@@ -81,8 +81,10 @@ pub fn zet_eigen_map(p: PathBuf) {
 
 pub fn eigen_map() -> PathBuf {
     let m = slot(&EIGEN_MAP).clone().unwrap_or_else(|| {
-        let basis = std::env::var("APPDATA").unwrap_or_else(|_| ".".into());
-        PathBuf::from(basis).join(NAAM)
+        #[cfg(test)]
+        return std::env::temp_dir().join(format!("pally-bediening-tests-{}", std::process::id()));
+        #[cfg(not(test))]
+        PathBuf::from(std::env::var("APPDATA").unwrap_or_else(|_| ".".into())).join(NAAM)
     });
     let _ = std::fs::create_dir_all(&m);
     m
@@ -137,8 +139,8 @@ pub fn zet(sleutel: &str, waarde: &str) {
         for (k, v) in m.iter() {
             s.push_str(&format!("{}={}\r\n", k, v));
         }
-        if let Err(e) = veilig_schrijven(&instellingen_pad(), s.as_bytes()) {
-            schrijf(&format!("ERROR saving settings: {}", e));
+        if veilig_schrijven(&instellingen_pad(), s.as_bytes()).is_err() {
+            fout("saving settings");
         }
     });
 }
@@ -168,15 +170,39 @@ pub fn veilig_schrijven(pad: &std::path::Path, inhoud: &[u8]) -> std::io::Result
 static LOG_SLOT: Mutex<()> = Mutex::new(());
 
 pub fn logboek_pad() -> PathBuf {
-    eigen_map().join("logboek.txt")
+    // Never append to or export the old logboek.txt: earlier builds could
+    // include questions and file contents. Leave that file under user control.
+    eigen_map().join("logboek-v2.txt")
 }
 
-pub fn schrijf(tekst: &str) {
+pub fn lees_logboek() -> String {
+    std::fs::read_to_string(logboek_pad()).unwrap_or_default()
+}
+
+// Only static event labels and numeric metadata cross the logging boundary.
+// In particular, descriptions and failures from an external tool are not labels.
+pub fn schrijf(tekst: &'static str) {
+    logregel(tekst);
+}
+
+pub fn log_actie(naam: &'static str, uitkomst: &'static str) {
+    logregel(&format!("Action: {naam} ({uitkomst})"));
+}
+
+pub fn log_getal(naam: &'static str, getal: usize) {
+    logregel(&format!("{naam}: {getal}"));
+}
+
+pub fn fout(waar: &'static str) {
+    logregel(&format!("ERROR at {waar}"));
+}
+
+fn logregel(tekst: &str) {
     let _g = slot(&LOG_SLOT);
     let pad = logboek_pad();
     if let Ok(m) = std::fs::metadata(&pad) {
         if m.len() > 2 * 1024 * 1024 {
-            let oud = eigen_map().join("logboek-vorige.txt");
+            let oud = eigen_map().join("logboek-v2-vorige.txt");
             let _ = std::fs::remove_file(&oud);
             let _ = std::fs::rename(&pad, &oud);
         }
@@ -184,15 +210,11 @@ pub fn schrijf(tekst: &str) {
     let nieuw = !pad.exists();
     if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&pad) {
         if nieuw {
-            let _ = f.write_all("\u{feff}".as_bytes());
+            let _ = write!(f, "\u{feff}{} {}\r\n", NAAM, VERSIE);
         }
         let regel = tekst.replace("\r\n", "\n").replace('\n', "\r\n    ");
         let _ = write!(f, "{}  {}\r\n", chrono::Local::now().format("%Y-%m-%d %H:%M:%S"), regel);
     }
-}
-
-pub fn fout(waar: &str, e: impl std::fmt::Display) {
-    schrijf(&format!("ERROR at {}: {}", waar, e));
 }
 
 // ---------------------------------------------------------------- [B05] encrypt (DPAPI)

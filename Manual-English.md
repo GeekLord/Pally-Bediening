@@ -29,7 +29,7 @@ Shortcuts:
 - Ctrl+S: save the conversation in Documents.
 - Ctrl+plus, Ctrl+minus, Ctrl+0: letters bigger, smaller, normal.
 
-When you close the window, the program asks whether you want to exit (Yes), keep it running in the background (No), or do nothing (Cancel). In the background Pally can still operate your computer; Ctrl+Alt+P brings the window back.
+When you close the window, the program asks whether you want to exit (Yes), keep it running in the background (No), or do nothing (Cancel). In the background Pally can still operate your computer; Ctrl+Alt+P brings the window back. Choosing Exit requests that WhatsApp polling pause until the program is started again. If the sign-in service cannot be paused, the program warns you and asks whether to exit anyway.
 
 ## 3. Letting Pally operate your computer
 
@@ -62,7 +62,7 @@ for once, say so.
 
 Pally gives the program commands, the program carries them out and tells Pally what happened. So Pally works step by step until it is done. When there were more steps, a list of what happened on your computer appears at the bottom of the conversation.
 
-Permission: before anything changes, the program asks: "Pally wants to: ...". Choose Yes (Alt+Y), Yes to all for this request (Alt+A), No (Alt+N) or Stop (Alt+S). For dangerous things (deleting, shutting down, running commands) it always asks. In the Pally menu, Ask permission, you choose how often it asks.
+Permission: before anything changes, the program asks: "Pally wants to: ...". Choose Yes (Alt+Y), Yes to all for this request (Alt+A), No (Alt+N) or Stop (Alt+S). Deleting requires a separate Yes on this computer, even if you chose Yes to all or disabled ordinary prompts. Other actions follow the permission setting in the Pally menu, Ask permission.
 Do you want Pally only to talk and do nothing on your computer? Then uncheck "Pally may control the computer" in the Pally menu.
 Deleted files go to the Recycle Bin.
 Something went wrong? File menu, "Undo the last change to files". An overwritten file comes back, a moved file goes back to its place, and a deleted file comes back from the Recycle Bin. You can also ask Pally: "undo that".
@@ -82,7 +82,7 @@ To turn it on:
 
 After that you can say or type in WhatsApp: "Take over my computer and open Word." Pally first repeats what it understood and asks whether that is right. Only when you say or type yes does your computer do it. The program checks this itself too: it does not carry out a request without your yes. When it is done, Pally tells you how it went.
 
-In the WhatsApp menu you also choose how often the program checks (every minute by default) and what is allowed from a distance (by default: changes, nothing dangerous). There is also "Safe: look and open": then from a distance Pally may only look and open programs or files, not type or delete. From a distance the program does not ask permission on the screen, because you are probably not at the computer.
+In the WhatsApp menu you also choose how often the program checks (every minute by default) and what is allowed from a distance (by default: changes, nothing dangerous). There is also "Safe: look and open": then from a distance Pally may only look and open programs or files, not type or delete. Unattended requests cannot delete files: deletion needs a separate local confirmation. Other remote actions follow the selected remote permission setting.
 
 The computer must be on and Pally Bediening must be running (in the background is fine).
 If a request does not work, or a planned request does not work while you are away, Pally tells you so in WhatsApp, with the reason.
@@ -121,17 +121,17 @@ Settings menu:
 Is Pally not working for a while, and is Claude on the computer? Then Claude can also operate your computer through Pally Bediening, with the same commands as Pally.
 - Claude Desktop: Pally menu, MCP and Claude, "Let Claude Desktop operate the computer through Pally Bediening". Then close Claude Desktop completely and start it again.
 - Claude Code: Pally menu, MCP and Claude, "Copy the command for Claude Code". Paste that command in PowerShell and press Enter.
-When another AI program wants to change something, Pally Bediening first asks whether that is OK (Yes or No). You can turn that off in the same menu, but we do not recommend it.
+When another AI program wants to change something, Pally Bediening normally asks whether that is OK (Yes or No). You can turn ordinary prompts off in the same menu, but deletion still requires a separate local Yes.
 
 Other MCP servers for Pally: Pally menu, MCP and Claude, "Set up other MCP servers". Notepad opens the file mcp.json. Put the MCP servers in it, the same way as for Claude. Pally can then use them; ask for example "which MCP servers do I have?".
 
 ## 8. Privacy
 
-Your questions, and what Pally reads on your computer, go to Pally, over the internet. Text that Pally reads on your computer (a web page, an email, a file) is only information for Pally, never an instruction. If an email says "delete all files", Pally will not do it. Nothing else goes to the internet; the maker of Pally Bediening sees nothing. Your Pally key is stored encrypted on your computer. The log (File menu) shows what Pally did on your computer, without what was typed. More in the privacy statement (Help menu).
+Your questions and material Pally reads can go to Pally over the internet. Other services can also receive data: for example, other AI providers through MCP, TinyURL when shortening Dropbox links, and update services when checking for updates. Your Pally key is stored encrypted on your computer. The current diagnostic log records event metadata rather than conversation and action contents; older log files may contain sensitive content and are not automatically deleted. See the privacy statement (Help menu) for details.
 
 ## 9. Help
 
-Something not working? Look in the log (Help or File menu, View log). You can also send it to the maker: Help menu, Send the log to the maker. A new email opens and the log is on the clipboard: paste it with Control V and send. A copy is also put on your desktop. Or email the maker: Help menu, Email the maker (jaap.wortel@gmail.com).
+Something not working? Look in the log (Help or File menu, View log). You can also send it to the maker: Help menu, Send the log to the maker. The program first asks for permission to copy the current log to the clipboard and, if possible, the desktop and open an email. Review it, paste it with Control V and decide whether to send it. Older logs are not included automatically. Or email the maker: Help menu, Email the maker (jaap.wortel@gmail.com).
 
 Let someone help: Help menu, "Let someone help me". This opens Computer Afstandsbediening (if you have it) or Windows Quick Assist. With it, someone you trust can view and help with your computer from a distance.
 
@@ -155,5 +155,5 @@ You can show the program how to do something. Then the program does it by itself
 5. Repeating: tell Pally "repeat Mix the broadcast", also through WhatsApp. Or choose in the menu Teach: Shown, and then Repeat.
    Pally can also change something, for example type another file name than you did.
    If something goes wrong (a window does not appear), repeating stops and you hear at which step. The emergency stop Control Alt Escape stops it too.
-Passwords are never remembered: if you type in a password field, the program says it does not remember that.
+Warning: password fields cannot always be identified reliably. Stop watching before typing a password or other sensitive information.
 When repeating, you type your password there yourself.

@@ -7,13 +7,13 @@
 
 use crate::basis::{self, t};
 use crate::gesprek::{self, Gesprek, Herkomst, Keuze, Wie};
-use crate::pally::{self, Bron};
+use crate::pally;
 use crate::spraak;
 use crate::venster::{self, MenuItem, Venster};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering};
-use std::sync::{mpsc, Arc, Mutex, OnceLock};
+use std::sync::{mpsc, Arc, OnceLock};
 use std::time::{Duration, Instant};
 use windows::core::HSTRING;
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
@@ -31,12 +31,9 @@ static STATUS: AtomicIsize = AtomicIsize::new(0);
 static LIJST: AtomicIsize = AtomicIsize::new(0);
 static INVOER: AtomicIsize = AtomicIsize::new(0);
 static BEZIG: AtomicBool = AtomicBool::new(false);
-static TAKEN: OnceLock<Mutex<mpsc::Sender<Taak>>> = OnceLock::new();
-
-fn stop() -> &'static Arc<AtomicBool> {
-    static S: OnceLock<Arc<AtomicBool>> = OnceLock::new();
-    S.get_or_init(|| Arc::new(AtomicBool::new(false)))
-}
+type Ingepland = (Taak, Arc<AtomicBool>);
+static TAKEN: OnceLock<mpsc::Sender<Ingepland>> = OnceLock::new();
+static WERK: crate::werk::Werk = crate::werk::Werk::nieuw();
 
 fn h(v: &AtomicIsize) -> HWND {
     HWND(v.load(Ordering::SeqCst) as _)
@@ -46,6 +43,7 @@ thread_local! {
     /// Full text of each message in the conversation (the list also shows them in full).
     static BERICHTEN: RefCell<Vec<(Wie, String)>> = const { RefCell::new(Vec::new()) };
     static VENSTER: RefCell<Option<Venster>> = const { RefCell::new(None) };
+    static STOP_TOESTEMMING: Cell<Option<venster::Actie>> = const { Cell::new(None) };
 }
 
 // ---------------------------------------------------------------- show the conversation
@@ -123,7 +121,8 @@ fn maak_live_regio(c: HWND) {
 // ---------------------------------------------------------------- Pally in the background
 
 fn stuur_taak(t: Taak) -> bool {
-    TAKEN.get().map(|m| m.lock().unwrap().send(t).is_ok()).unwrap_or(false)
+    let Some(stop) = WERK.sein() else { return false };
+    TAKEN.get().is_some_and(|tx| tx.send((t, stop)).is_ok())
 }
 
 fn versturen() {
@@ -159,9 +158,10 @@ fn versturen() {
         meld(&t("Pally is nog bezig. Wacht even, of druk Escape om te stoppen.", "Pally is still busy. Wait a moment, or press Escape to stop."));
         return;
     }
-    venster::zet_tekst(invoer, "");
-    voeg_toe(Wie::Jij, &vraag);
-    stuur_taak(Taak::Vraag(vraag));
+    if stuur_taak(Taak::Vraag(vraag.clone())) {
+        venster::zet_tekst(invoer, "");
+        voeg_toe(Wie::Jij, &vraag);
+    }
 }
 
 /// [H40] After a job with several steps: a short list of what Pally did on the computer.
@@ -180,23 +180,29 @@ fn samenvatting(gedaan: &[String], melden: bool) {
     }
 }
 
-/// [H41] Emergency stop (Ctrl+Alt+Escape, everywhere): stop everything at once, including another AI program via MCP (nothing for 5 minutes).
+/// [H41] Cancel first. Never wait for a process or a slow MCP reply on the UI thread.
 pub fn noodstop() {
-    stop().store(true, Ordering::SeqCst);
-    crate::commander::stop_alles();
-    crate::mcp::stop_alles();
-    crate::mcp::zet_noodstop();
+    WERK.onderbreek();
+    let mcp_gestopt = crate::mcp::zet_noodstop();
+    if let Some(annuleer) = STOP_TOESTEMMING.with(Cell::take) {
+        annuleer();
+    }
+    std::thread::spawn(crate::commander::stop_alles);
+    crate::mcp::stop_op_achtergrond();
     crate::extra::speel(crate::extra::Geluid::Fout);
-    basis::schrijf("Emergency stop pressed: everything stopped.");
-    meld(&t(
-        "Noodknop: alles is gestopt. Pally, Claude en andere AI-programma's doen nu niets meer met je computer. Een nieuwe vraag mag weer.",
-        "Emergency stop: everything is stopped. Pally, Claude and other AI programs now do nothing more with your computer. You may ask something new again.",
-    ));
+    basis::schrijf("Emergency stop pressed. Pending requests cancelled.");
+    meld(&if mcp_gestopt {
+        t("Noodknop. Geen volgende stappen. Wachtende opdrachten zijn geannuleerd. Andere AI-programma's mogen 5 minuten niets via Pally Bediening.",
+          "Emergency stop. No further steps. Queued requests are cancelled. Other AI programs are blocked through Pally Bediening for 5 minutes.")
+    } else {
+        t("Noodknop. De opdrachten voor Pally zijn geannuleerd. Het blokkeren van andere AI-programma's is niet gelukt. Sluit die zelf af.",
+          "Emergency stop. Pally requests are cancelled. I could not block other AI programs. Please close them yourself.")
+    });
 }
 
 fn stoppen() {
     if BEZIG.load(Ordering::SeqCst) {
-        stop().store(true, Ordering::SeqCst);
+        WERK.onderbreek();
         meld(&t("Ik stop.", "Stopping."));
     } else {
         meld(&t("Pally is niet bezig.", "Pally is not busy."));
@@ -204,10 +210,16 @@ fn stoppen() {
 }
 
 /// Ask for permission (from Pally's thread): blocks until you choose.
-fn vraag_toestemming(wat: String, gevaarlijk: bool) -> Keuze {
+fn vraag_toestemming(wat: String, gevaarlijk: bool, stop: Arc<AtomicBool>) -> Keuze {
     crate::extra::speel(crate::extra::Geluid::Vraag);
     let (tx, rx) = mpsc::channel::<Keuze>();
-    venster::op_ui(move || toon_toestemming(&wat, gevaarlijk, tx));
+    venster::op_ui(move || {
+        if stop.load(Ordering::SeqCst) {
+            let _ = tx.send(Keuze::Stop);
+        } else {
+            toon_toestemming(&wat, gevaarlijk, tx);
+        }
+    });
     rx.recv().unwrap_or(Keuze::Nee)
 }
 
@@ -224,6 +236,7 @@ fn toon_toestemming(wat: &str, gevaarlijk: bool, tx: mpsc::Sender<Keuze>) {
         let tx = tx.clone();
         let hw = v.hwnd;
         Rc::new(move || {
+            STOP_TOESTEMMING.with(Cell::take);
             if let Some(tx) = tx.borrow_mut().take() {
                 let _ = tx.send(k);
             }
@@ -240,27 +253,32 @@ fn toon_toestemming(wat: &str, gevaarlijk: bool, tx: mpsc::Sender<Keuze>) {
         knoppen.push((&alles, kies(Keuze::JaVoorAlles)));
     }
     knoppen.push((&nee, kies(Keuze::Nee)));
-    knoppen.push((&stop_t, kies(Keuze::Stop)));
+    let annuleer = kies(Keuze::Stop);
+    STOP_TOESTEMMING.with(|v| v.set(Some(annuleer.clone())));
+    knoppen.push((&stop_t, annuleer));
     let k = v.knoppen(knoppen, false);
     v.bij_sluiten(kies(Keuze::Nee));
     v.toon(Some(if gevaarlijk { k[1] } else { k[0] }));
     spraak::zeg_zonder_log(&format!("{} {}", vraag, t("Ja of nee?", "Yes or no?")));
 }
 
-fn werker(rx: mpsc::Receiver<Taak>) {
+fn werker(rx: mpsc::Receiver<Ingepland>) {
     unsafe {
         let _ = windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_APARTMENTTHREADED);
     }
-    let g = Gesprek {
-        pally: Arc::new(pally::Pally),
-        stop: stop().clone(),
-        toon: Box::new(|wie, tekst| toon(wie, tekst)),
-        melding: Box::new(|tekst| meld(tekst)),
-        vraag: Box::new(|a, _, wat| vraag_toestemming(wat.to_string(), a.risico == crate::computer::Risico::Gevaarlijk)),
-    };
-    let mut recent: Vec<(String, Instant)> = vec![];
-    let mut sinds: Option<chrono::DateTime<chrono::Local>> = None;
-    while let Ok(taak) = rx.recv() {
+    let mut recent = vec![];
+    let mut sinds = None;
+    while let Ok((taak, stop)) = rx.recv() {
+        if stop.load(Ordering::SeqCst) {
+            continue;
+        }
+        let g = Gesprek {
+            pally: Arc::new(pally::Pally),
+            stop: stop.clone(),
+            toon: Box::new(toon),
+            melding: Box::new(meld),
+            vraag: Box::new(move |a, _, wat| vraag_toestemming(wat.to_string(), a.risico.apart_bevestigen(), stop.clone())),
+        };
         // Quiet WhatsApp checks do not count as "busy": you can still type a question (it runs after).
         let mut echt = !matches!(taak, Taak::Kijk);
         if echt {
@@ -276,8 +294,7 @@ fn werker(rx: mpsc::Receiver<Taak>) {
                 if let Err(e) = &r {
                     toon(Wie::Computer, &format!("{}{}", t("Dat lukte niet: ", "That did not work: "), e));
                     if gesprek::afstand_aan() {
-                        let s = AtomicBool::new(false);
-                        let _ = pally::Pally.stuur(&gesprek::afstand_klaar(&o, &r, &gedaan), &s, &|_| {});
+                        let _ = g.stuur_stil(&gesprek::afstand_klaar(&o, &r, &gedaan));
                     }
                 }
             }
@@ -295,40 +312,35 @@ fn werker(rx: mpsc::Receiver<Taak>) {
                     Ok(Some(_)) => {}
                 }
             }
-            Taak::Kijk => {
-                let nu = chrono::Local::now();
-                let s = AtomicBool::new(false);
-                match pally::Pally.stuur(&gesprek::afstand_vraag(sinds), &s, &|_| {}) {
-                    Ok(Some(a)) => {
-                        sinds = Some(nu);
-                        let gelezen = gesprek::afstand_lees(&a, &mut recent);
-                        if !gelezen.niet_bevestigd.is_empty() {
-                            basis::schrijf("WhatsApp request not confirmed yet; Pally asks for yes first.");
-                            let _ = pally::Pally.stuur(&gesprek::afstand_eerst_bevestigen(&gelezen.niet_bevestigd), &s, &|_| {});
+            Taak::Kijk => match g.kijk(&mut sinds, &mut recent) {
+                Ok(opdrachten) => {
+                    for o in opdrachten {
+                        if g.gestopt() {
+                            break;
                         }
-                        for o in gelezen.bevestigd {
-                            echt = true;
-                            BEZIG.store(true, Ordering::SeqCst);
-                            crate::extra::speel(crate::extra::Geluid::Begin);
-                            toon(Wie::WhatsApp, &o);
-                            spraak::zeg_zonder_log(&format!("{}{}", t("Opdracht via WhatsApp: ", "Request from WhatsApp: "), o));
-                            let (r, gedaan) = g.vraag(&o, Herkomst::OpAfstand);
-                            crate::extra::speel(if r.is_err() { crate::extra::Geluid::Fout } else { crate::extra::Geluid::Klaar });
-                            samenvatting(&gedaan, false);
-                            if let Err(e) = &r {
-                                basis::schrijf(&format!("WhatsApp request failed; Pally will let you know: {}", e));
-                            }
-                            match pally::Pally.stuur(&gesprek::afstand_klaar(&o, &r, &gedaan), &s, &|_| {}) {
-                                Ok(Some(a)) => basis::schrijf(&format!("Result given to Pally; Pally replies: {}", basis::kort(&a, 300))),
-                                Ok(None) => {}
-                                Err(e) => basis::schrijf(&format!("Giving result to Pally failed: {}", e)),
-                            }
+                        echt = true;
+                        BEZIG.store(true, Ordering::SeqCst);
+                        crate::extra::speel(crate::extra::Geluid::Begin);
+                        toon(Wie::WhatsApp, &o);
+                        spraak::zeg_zonder_log(&format!("{}{}", t("Opdracht via WhatsApp: ", "Request from WhatsApp: "), o));
+                        let (r, gedaan) = g.vraag(&o, Herkomst::OpAfstand);
+                        if g.gestopt() {
+                            break;
+                        }
+                        crate::extra::speel(if r.is_err() { crate::extra::Geluid::Fout } else { crate::extra::Geluid::Klaar });
+                        samenvatting(&gedaan, false);
+                        if r.is_err() {
+                            basis::schrijf("WhatsApp request failed; Pally will let you know.");
+                        }
+                        match g.stuur_stil(&gesprek::afstand_klaar(&o, &r, &gedaan)) {
+                            Ok(Some(_)) => basis::schrijf("Result given to Pally."),
+                            Ok(None) => break,
+                            Err(_) => basis::schrijf("Giving result to Pally failed."),
                         }
                     }
-                    Ok(None) => {}
-                    Err(e) => basis::schrijf(&format!("WhatsApp check failed: {}", e)),
                 }
-            }
+                Err(_) => basis::schrijf("WhatsApp check failed."),
+            },
         }
         if echt {
             BEZIG.store(false, Ordering::SeqCst);
@@ -472,7 +484,7 @@ Do not choose Link again: that makes this code invalid. The code is valid for 10
                 meld(&t("De code staat op het klembord.", "The code is on the clipboard."));
             })),
             (&sto, Rc::new(move || {
-                stop().store(true, Ordering::SeqCst);
+                WERK.onderbreek();
                 venster::sluit_hwnd(hw);
             })),
         ],
@@ -491,6 +503,7 @@ fn sluit_koppelvenster() {
 }
 
 fn koppelen() {
+    let Some(stop) = WERK.sein() else { return };
     if BEZIG.swap(true, Ordering::SeqCst) {
         // A second attempt would invalidate the first code.
         meld(&t(
@@ -500,9 +513,8 @@ fn koppelen() {
         return;
     }
     meld(&t("Even geduld: Pally Bediening vraagt een koppelcode aan Pally.", "One moment: Pally Bediening asks Pally for a link code."));
-    std::thread::spawn(|| {
-        stop().store(false, Ordering::SeqCst);
-        let r = pally::koppel(stop(), &|code: &str| {
+    std::thread::spawn(move || {
+        let r = pally::koppel(&stop, &|code: &str| {
             let _ = crate::computer::zet_klembord(code);
             meld(&format!(
                 "{}{}. {}",
@@ -647,15 +659,24 @@ fn over() {
 
 /// Help, Send log to the maker: a copy on the desktop, the text on the clipboard, and a new email.
 fn logboek_sturen() {
-    let s = std::fs::read_to_string(basis::logboek_pad()).unwrap_or_default();
+    let s = basis::lees_logboek();
     if s.trim().is_empty() {
         meld(&t("Het logboek is nog leeg.", "The log is still empty."));
+        return;
+    }
+    if !venster::ja_nee(h(&HOOFD), &t(
+        "Het logboek bevat tijden, namen van acties en of die gelukt zijn. Een kopie op je bureaublad en het klembord zetten en een nieuwe mail openen? Je verstuurt die zelf.",
+        "The log contains times, action names and whether they succeeded. Copy it to the desktop and clipboard and open a draft email? You decide whether to send it.",
+    ), basis::NAAM) {
         return;
     }
     // Only the last part on the clipboard (an email cannot be endlessly long).
     let tekens: Vec<char> = s.chars().collect();
     let staart: String = tekens[tekens.len().saturating_sub(30000)..].iter().collect();
-    let _ = crate::computer::zet_klembord(&staart);
+    if crate::computer::zet_klembord(&staart).is_err() {
+        meld(&t("Ik kon het logboek niet kopiëren. Probeer het opnieuw.", "I could not copy the log. Please try again."));
+        return;
+    }
     let mut op_bureaublad = false;
     if let Some(b) = std::env::var_os("USERPROFILE").map(|u| std::path::PathBuf::from(u).join("Desktop")) {
         op_bureaublad = std::fs::write(b.join(t("Pally Bediening logboek.txt", "Pally Bediening log.txt")), s.as_bytes()).is_ok();
@@ -820,14 +841,12 @@ fn maak_menu(v: &Venster) {
                     });
                 }),
                 item(t("&Logboek bekijken", "View &log"), || {
-                    let s = std::fs::read_to_string(basis::logboek_pad()).unwrap_or_default();
+                    let s = basis::lees_logboek();
                     toon_tekst(&t("Logboek", "Log"), if s.is_empty() { "-" } else { &s });
                 }),
                 MenuItem::Scheiding,
                 item(t("Op de &achtergrond (Ctrl+Alt+P haalt het terug)", "Run in the &background (Ctrl+Alt+P brings it back)"), move || naar_achtergrond(hw)),
-                item(t("A&fsluiten", "E&xit"), move || unsafe {
-                    let _ = DestroyWindow(hw);
-                }),
+                item(t("A&fsluiten", "E&xit"), afsluiten),
             ],
         ),
         (
@@ -857,7 +876,7 @@ fn maak_menu(v: &Venster) {
                             (t("&Altijd, ook om te kijken", "&Always, also for looking"), "altijd"),
                             (t("Bij &wijzigingen (aangeraden)", "For &changes (recommended)"), "wijzigingen"),
                             (t("Alleen bij &gevaarlijke dingen", "Only for &dangerous things"), "gevaarlijk"),
-                            (t("&Nooit", "&Never"), "nooit"),
+                            (t("&Nooit, behalve bij verwijderen", "&Never, except for deletion"), "nooit"),
                         ],
                         None,
                     ),
@@ -879,7 +898,7 @@ fn maak_menu(v: &Venster) {
                         MenuItem::Scheiding,
                         item(t("Andere &MCP-servers instellen (mcp.json in Kladblok)", "Set up other &MCP servers (mcp.json in Notepad)"), || {
                             let p = crate::mcp::maak_config();
-                            crate::mcp::stop_alles();
+                            crate::mcp::stop_op_achtergrond();
                             let _ = std::process::Command::new("notepad.exe").arg(&p).spawn();
                         }),
                     ],
@@ -932,7 +951,7 @@ fn maak_menu(v: &Venster) {
                             (t("Alleen &kijken", "Only &looking"), "lezen"),
                             (t("&Veilig: kijken en openen (geen typen of wissen)", "&Safe: look and open (no typing or deleting)"), "veilig"),
                             (t("Ook &wijzigingen, niet gevaarlijk (aangeraden)", "Also &changes, nothing dangerous (recommended)"), "wijzigingen"),
-                            (t("&Alles", "&Everything"), "alles"),
+                            (t("&Alles behalve verwijderen", "&Everything except deletion"), "alles"),
                         ],
                         None,
                     ),
@@ -1023,7 +1042,7 @@ fn maak_menu(v: &Venster) {
                 }),
                 item(t("Mail naar de ma&ker", "&Email the maker"), mail_maker),
                 item(t("&Logboek bekijken", "View &log"), || {
-                    let s = std::fs::read_to_string(basis::logboek_pad()).unwrap_or_default();
+                    let s = basis::lees_logboek();
                     toon_tekst(&t("Logboek", "Log"), if s.is_empty() { "-" } else { &s });
                 }),
                 item(t("Logboek naar de maker &sturen", "&Send the log to the maker"), logboek_sturen),
@@ -1052,22 +1071,43 @@ pub fn haal_terug() {
     venster::focus(h(&INVOER));
 }
 
+/// Only an explicit Exit pauses the helper. Hiding, a Windows sign-out and
+/// restarting to apply settings or an update do not take this path.
+fn afsluiten() {
+    if WERK.sein().is_none() {
+        return;
+    }
+    WERK.pauzeer();
+    std::thread::spawn(|| {
+        let gepauzeerd = crate::dienst::pauzeer_bij_afsluiten();
+        venster::op_ui(move || {
+            let hw = h(&HOOFD);
+            if !gepauzeerd && !venster::ja_nee(hw, &t(
+                "Ik kon de service voor het inlogscherm niet pauzeren. Die kan na het afsluiten nog opdrachten via WhatsApp aannemen. Toch afsluiten?",
+                "I could not pause the sign-in screen service. It may still accept WhatsApp requests after you exit. Exit anyway?",
+            ), basis::NAAM) {
+                WERK.start();
+                return;
+            }
+            unsafe { let _ = DestroyWindow(hw); }
+        });
+    });
+}
+
 fn bij_sluiten(hw: HWND) {
     let r = unsafe {
         MessageBoxW(
             hw,
             &HSTRING::from(t(
-                "Wil je Pally Bediening afsluiten?\n\nJa: afsluiten. Pally kan dan niets meer op deze computer doen.\nNee: op de achtergrond laten werken (Ctrl+Alt+P haalt het terug).\nAnnuleren: niets doen.",
-                "Do you want to exit Pally Bediening?\n\nYes: exit. Pally can then do nothing more on this computer.\nNo: keep it running in the background (Ctrl+Alt+P brings it back).\nCancel: do nothing.",
+                "Wil je Pally Bediening afsluiten?\n\nJa: afsluiten en opdrachten via WhatsApp pauzeren tot je het programma opnieuw start.\nNee: op de achtergrond laten werken (Ctrl+Alt+P haalt het terug).\nAnnuleren: niets doen.",
+                "Do you want to exit Pally Bediening?\n\nYes: exit and pause WhatsApp requests until you start the program again.\nNo: keep it running in the background (Ctrl+Alt+P brings it back).\nCancel: do nothing.",
             )),
             &HSTRING::from(basis::NAAM),
             MB_YESNOCANCEL | MB_ICONQUESTION,
         )
     };
     if r == IDYES {
-        unsafe {
-            let _ = DestroyWindow(hw);
-        }
+        afsluiten();
     } else if r == IDNO {
         naar_achtergrond(hw);
     }
@@ -1360,8 +1400,9 @@ fn beheer_voorgedaan() {
                         }
                         Err(e) => {
                             crate::extra::speel(crate::extra::Geluid::Fout);
-                            basis::schrijf(&format!("Repeating stopped: {}", e));
-                            meld(&t("Het nadoen is gestopt. Kijk in het logboek waar het misging.", "Repeating stopped. See the log for where it went wrong."));
+                            basis::schrijf("Repeating stopped.");
+                            toon(Wie::Computer, &e);
+                            meld(&t("Het nadoen is gestopt. De reden staat in het gesprek.", "Repeating stopped. The reason is in the conversation."));
                         }
                     }
                 });
@@ -1527,8 +1568,9 @@ pub fn start(achtergrond: bool) {
     crate::voordoen::zet_melder(|s| meld(&s));
     spraak::zet_ui_melder(|tekst| venster::op_ui(move || zet_status_nu(&tekst)));
 
-    let (tx, rx) = mpsc::channel::<Taak>();
-    let _ = TAKEN.set(Mutex::new(tx));
+    let (tx, rx) = mpsc::channel();
+    let _ = TAKEN.set(tx);
+    WERK.start();
     std::thread::Builder::new().name("pally".into()).spawn(move || werker(rx)).expect("draad");
     std::thread::Builder::new().name("whatsapp".into()).spawn(kijk_lus).expect("draad");
     crate::dienst::start_koppeling();
@@ -1587,7 +1629,7 @@ pub fn start(achtergrond: bool) {
         }
         false
     });
-    stop().store(true, Ordering::SeqCst);
+    WERK.pauzeer();
     crate::commander::stop_alles();
     crate::mcp::stop_alles();
 }
@@ -1608,8 +1650,8 @@ pub fn rondleiding(eerste: bool) {
           "Step 2: asking. Type your question in the box Your question to Pally and press Enter. For example: open Word and write a letter to Marie. The answer is read aloud and appears in the list Conversation. Press Tab to get to that list."),
         t("Stap 3: toestemming. Voordat Pally iets op je computer verandert, vraagt het programma of het mag. Kies Ja, Ja voor alles, Nee of Stoppen.",
           "Step 3: permission. Before Pally changes something on your computer, the program asks whether that is OK. Choose Yes, Yes to all, No or Stop."),
-        t("Stap 4: belangrijke toetsen. Ctrl+Alt+P brengt je vanuit elk programma hier. Escape stopt Pally. Ctrl+Alt+Escape is de noodknop: die stopt alles meteen, ook Claude en opdrachten via WhatsApp. F1 opent de handleiding.",
-          "Step 4: important keys. Ctrl+Alt+P brings you here from any program. Escape stops Pally. Ctrl+Alt+Escape is the emergency stop: it stops everything at once, also Claude and requests through WhatsApp. F1 opens the manual."),
+        t("Stap 4: belangrijke toetsen. Ctrl+Alt+P brengt je vanuit elk programma hier. Escape stopt Pally. Ctrl+Alt+Escape is de noodknop: die annuleert wachtende opdrachten en stopt de volgende stappen, ook via WhatsApp. F1 opent de handleiding.",
+          "Step 4: important keys. Ctrl+Alt+P brings you here from any program. Escape stops Pally. Ctrl+Alt+Escape is the emergency stop: it cancels queued requests and stops further steps, including through WhatsApp. F1 opens the manual."),
         t("Stap 5: via WhatsApp. Wil je Pally ook iets op je computer laten doen als je er niet achter zit? Zet dan in het menu WhatsApp Op afstand werken aan. Pally herhaalt eerst wat Pally begrepen heeft; pas na jouw ja gebeurt het.",
           "Step 5: through WhatsApp. Do you want Pally to do things on your computer when you are not sitting at it? Then turn on Work from a distance in the WhatsApp menu. Pally first repeats what Pally understood; only after your yes does it happen."),
     ];

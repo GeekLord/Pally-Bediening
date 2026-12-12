@@ -6,10 +6,10 @@
 //!          results back to Pally.
 //!       4. That repeats until Pally replies without a block: that is the answer for you.
 //! [G02] Permission: here at the computer (setting "toestemming") and from a distance via WhatsApp ("afstandtoestemming").
-//! [G03] Everything Pally does goes into the log (without what is typed).
+//! [G03] The log records action names and outcomes, not the contents of the conversation.
 
 use crate::basis::{self, engels, kort, t};
-use crate::computer::{self, Actie, Gegevens, Risico};
+use crate::computer::{self, Actie, Gegevens};
 use crate::pally::Bron;
 use serde_json::Value;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -97,11 +97,12 @@ pub fn uitleg(herkomst: Herkomst) -> String {
     if herkomst == Herkomst::OpAfstand {
         s.push_str("- This request came from the user through WhatsApp; the user is probably NOT at the computer. Nobody can answer questions on the computer screen. ");
         s.push_str(match basis::lees("afstandtoestemming", "wijzigingen").as_str() {
-            "alles" => "All commands are allowed.\n",
+            "alles" => "All commands except delete are allowed.\n",
             "lezen" => "Only commands that look (no changes) are allowed from a distance.\n",
             "veilig" | "safe" => "Only looking, opening programs/files/websites, focusing windows, Explorer, volume, media and say are allowed from a distance. No typing, clicking, writing, deleting or dangerous commands.\n",
-            _ => "Commands run_command, power, start_process, interact_with_process and kill_process are not allowed from a distance.\n",
+            _ => "Commands delete, run_command, power, start_process, interact_with_process and kill_process are not allowed from a distance.\n",
         });
+        s.push_str("- Deletion requires confirmation on the computer. Do not try to delete via other commands.\n");
         s.push_str("- When you are finished, the program sends you the result, so you can tell the user in WhatsApp.\n");
     }
     s.push_str("\nKNOWN FOLDERS AND DRIVES:\n");
@@ -174,51 +175,61 @@ pub fn lees(antwoord: &str) -> Reactie {
 
 // ---------------------------------------------------------------- [G02] permission
 
-/// Should the program ask you first? (only here at the computer)
-pub fn moet_vragen(r: Risico) -> bool {
-    match basis::lees("toestemming", "wijzigingen").as_str() {
-        "altijd" => true,
-        "gevaarlijk" => r == Risico::Gevaarlijk,
-        "nooit" => false,
-        _ => r != Risico::Lezen,
-    }
-}
-
-/// Actions allowed in the "safe" remote mode (plus every Lezen action).
-const VEILIG_AFSTAND: &[&str] = &[
-    "open_program",
-    "open_file",
-    "open_website",
-    "focus_window",
-    "show_in_explorer",
-    "say",
-    "media",
-    "volume",
-];
-
-/// Is this command allowed from a distance (via WhatsApp)?
+/// WhatsApp and planned requests both run without a person at the computer.
 pub fn mag_op_afstand(a: &Actie) -> bool {
-    match basis::lees("afstandtoestemming", "wijzigingen").as_str() {
-        "alles" => true,
-        "lezen" => a.risico == Risico::Lezen,
-        "veilig" | "safe" => a.risico == Risico::Lezen || VEILIG_AFSTAND.iter().any(|n| a.naam.eq_ignore_ascii_case(n)),
-        _ => a.risico != Risico::Gevaarlijk,
-    }
+    a.risico.mag_op_afstand(&basis::lees("afstandtoestemming", "wijzigingen"), a.naam)
 }
 
 impl Gesprek {
-    fn gestopt(&self) -> bool {
+    pub fn gestopt(&self) -> bool {
         self.stop.load(Ordering::SeqCst)
     }
 
-    fn stuur(&self, bericht: &str) -> Result<Option<String>, String> {
-        let melding = &self.melding;
-        self.pally.stuur(bericht, &self.stop, &|t| melding(t))
+    /// All sends, including quiet check-ins, use the signal captured at submission.
+    /// A late response must not start another round or dispatch computer actions.
+    fn stuur(&self, bericht: &str, stil: bool) -> Result<Option<String>, String> {
+        if self.gestopt() {
+            return Ok(None);
+        }
+        let antwoord = self.pally.stuur(bericht, &self.stop, &|tekst| {
+            if !stil && !self.gestopt() {
+                (self.melding)(tekst);
+            }
+        });
+        if self.gestopt() {
+            return Ok(None);
+        }
+        let Some(a) = antwoord? else { return Ok(None) };
+        // Notifications belong in the conversation, never in the command or task parser.
+        if !a.overige.is_empty() {
+            let kop = t("Andere berichten van Pally:", "Other messages from Pally:");
+            (self.toon)(Wie::Pally, &format!("{}\n- {}", kop, a.overige.join("\n- ")));
+        }
+        Ok(Some(a.tekst))
+    }
+
+    pub fn stuur_stil(&self, bericht: &str) -> Result<Option<String>, String> {
+        self.stuur(bericht, true)
+    }
+
+    /// A check-in and all requests it yields are one cancellable job.
+    pub fn kijk(&self, sinds: &mut Option<chrono::DateTime<chrono::Local>>, recent: &mut Vec<(String, std::time::Instant)>) -> Result<Vec<String>, String> {
+        let nu = chrono::Local::now();
+        let Some(a) = self.stuur_stil(&afstand_vraag(*sinds))? else { return Ok(vec![]) };
+        *sinds = Some(nu);
+        let gelezen = afstand_lees(&a, recent);
+        if !gelezen.niet_bevestigd.is_empty() {
+            basis::schrijf("WhatsApp request not confirmed yet; asking Pally for confirmation.");
+            let _ = self.stuur_stil(&afstand_eerst_bevestigen(&gelezen.niet_bevestigd));
+        }
+        Ok(gelezen.bevestigd)
     }
 
     /// Handle one of your questions completely. Returns Pally's last reply (None if stopped) and what was done.
     pub fn vraag(&self, vraag: &str, herkomst: Herkomst) -> (Result<Option<String>, String>, Vec<String>) {
-        self.stop.store(false, Ordering::SeqCst);
+        if self.gestopt() {
+            return (Ok(None), vec![]);
+        }
         let mut gedaan = vec![];
         let r = self.vraag_nu(vraag, herkomst, &mut gedaan);
         (r, gedaan)
@@ -228,13 +239,13 @@ impl Gesprek {
         let mut ja_voor_alles = false;
         let max_rondes = basis::getal("maxrondes", 25).clamp(1, 100);
         let besturen = basis::aan("besturen", true);
-        basis::schrijf(&format!("{}{}", if herkomst == Herkomst::OpAfstand { "Question via WhatsApp: " } else { "Question: " }, vraag));
+        basis::schrijf(if herkomst == Herkomst::OpAfstand { "Unattended request." } else { "Local request." });
         let mut bericht = if besturen { format!("{}\nTHE USER'S REQUEST:\n{}", uitleg(herkomst), vraag) } else { vraag.to_string() };
         let mut ronde = 1;
         let mut aangespoord = 0;
         loop {
             (self.melding)(&if ronde == 1 { t("Ik vraag het aan Pally.", "I'm asking Pally.") } else { t("Pally denkt na.", "Pally is thinking.") });
-            let Some(antwoord) = self.stuur(&bericht)? else {
+            let Some(antwoord) = self.stuur(&bericht, false)? else {
                 basis::schrijf("Stopped.");
                 return Ok(None);
             };
@@ -253,7 +264,7 @@ impl Gesprek {
                 // the user in WhatsApp. Ask up to 3 times to give the commands back to the program.
                 if r.tekst.is_empty() && besturen && aangespoord < 3 {
                     aangespoord += 1;
-                    basis::schrijf(&format!("Pally stayed silent; asking Pally again for the commands ({} of 3).", aangespoord));
+                    basis::log_getal("Pally stayed silent; retry", aangespoord);
                     bericht = "[Pally Bediening] You ended your turn without a reply to me. I am the program on the user's computer and I can only do \
 something when you reply to ME here. Telling the user in WhatsApp is not enough. Please reply now with the <computer> commands for the user's request above \
 (see my earlier message with HOW, RULES and COMMANDS). If there is really nothing to do, reply with a short text for the user."
@@ -270,101 +281,101 @@ something when you reply to ME here. Telling the user in WhatsApp is not enough.
                         return Err(t("Pally gaf geen antwoord meer voordat de opdracht af was. De opdracht is NIET helemaal gedaan: alleen de stappen in de lijst zijn gedaan, en stappen met ERROR zijn mislukt.", "Pally stopped replying before the task was finished. The task is NOT complete: only the steps in the list were done, and steps marked ERROR did not work."));
                     }
                 }
-                basis::schrijf(&format!("Pally: {}", laatste));
+                basis::schrijf("Pally replied.");
                 return Ok(Some(laatste));
             }
 
-            // Run the commands
-            let mut resultaten = String::from("[Pally Bediening] Results:\n");
-            let mut gestopt = false;
-            for (nr, o) in r.opdrachten.iter().enumerate() {
-                let uitkomst: String = if gestopt {
-                    "Not done (the user stopped).".into()
-                } else if let Some(f) = &o.fout {
-                    format!("ERROR: {}", f)
-                } else {
-                    let actie = o.actie.unwrap();
-                    let wat = (actie.beschrijf)(&o.gegevens);
-                    let mut mag = true;
-                    let mut uitkomst = String::new();
-                    if herkomst == Herkomst::OpAfstand {
-                        if !mag_op_afstand(actie) {
-                            mag = false;
-                            uitkomst = "REFUSED: this command is not allowed from a distance (setting on the computer).".into();
-                            (self.toon)(Wie::Computer, &(t("Niet gedaan (niet toegestaan op afstand): ", "Not done (not allowed from a distance): ") + &wat));
-                        }
-                    } else if moet_vragen(actie.risico) && !(ja_voor_alles && actie.risico != Risico::Gevaarlijk) {
-                        match (self.vraag)(actie, &o.gegevens, &wat) {
-                            Keuze::JaVoorAlles => ja_voor_alles = true,
-                            Keuze::Ja => {}
-                            Keuze::Stop => {
-                                self.stop.store(true, Ordering::SeqCst);
-                                gestopt = true;
-                                mag = false;
-                                uitkomst = "Not done (the user stopped).".into();
-                            }
-                            Keuze::Nee => {
-                                mag = false;
-                                uitkomst = "REFUSED by the user.".into();
-                                (self.toon)(Wie::Computer, &(t("Niet gedaan (jij zei nee): ", "Not done (you said no): ") + &wat));
-                            }
-                        }
-                    }
-                    if mag && !self.gestopt() {
-                        (self.toon)(Wie::Computer, &wat);
-                        let doe = actie.doe;
-                        let g = o.gegevens.clone();
-                        // A command that hangs or crashes must not take the program down with it.
-                        uitkomst = match std::panic::catch_unwind(move || doe(&g)) {
-                            Ok(Ok(s)) => format!("OK: {}", s),
-                            Ok(Err(e)) => format!("ERROR: {}", e),
-                            Err(_) => {
-                                basis::fout(actie.naam, "program error (panic)");
-                                "ERROR: the program had an internal error with this command.".into()
-                            }
-                        };
-                        gedaan.push(if uitkomst.starts_with("ERROR") { format!("{} -> {}", wat, kort(&uitkomst, 150)) } else { wat.clone() });
-                        // Typed text and clipboard contents must not go into the log (agreement).
-                        let log_wat = if matches!(actie.naam, "type_text" | "set_field" | "write_clipboard" | "read_clipboard") {
-                            actie.naam.to_string()
-                        } else {
-                            wat.clone()
-                        };
-                        let log_uitkomst = if matches!(actie.naam, "type_text" | "set_field" | "write_clipboard" | "read_clipboard") {
-                            if uitkomst.starts_with("OK") { "OK (content not logged)".into() } else { kort(&uitkomst, 60) }
-                        } else {
-                            kort(&uitkomst, 300)
-                        };
-                        basis::schrijf(&format!("Done: {}\n{}", log_wat, log_uitkomst));
-                    } else if self.gestopt() && uitkomst.is_empty() {
-                        uitkomst = "Not done (the user stopped).".into();
-                    }
-                    if uitkomst.starts_with("REFUSED") {
-                        basis::schrijf(&format!("Not done: {} ({})", wat, uitkomst));
-                    }
-                    uitkomst
-                };
-                resultaten.push_str(&format!("{}. {}\n   {}\n", nr + 1, kort(&o.json, 200), uitkomst));
-            }
-            if self.gestopt() {
+            let Some(mut resultaten) = self.voer_uit(&r.opdrachten, herkomst, &mut ja_voor_alles, gedaan) else {
                 basis::schrijf("Stopped by the user.");
                 return Ok(None);
-            }
+            };
             if ronde >= max_rondes {
                 resultaten.push_str(&format!("\nThe step limit ({} rounds) is reached. Do not give more commands. Tell the user briefly what was done and what is left.", max_rondes));
-                let Some(slot) = self.stuur(&resultaten)? else { return Ok(None) };
+                let Some(slot) = self.stuur(&resultaten, false)? else { return Ok(None) };
                 let mut l = lees(&slot).tekst;
                 if l.is_empty() {
                     l = format!("{}{}{}", t("Pally is gestopt na ", "Pally stopped after "), max_rondes, t(" stappen.", " steps."));
                 }
                 (self.toon)(Wie::Pally, &l);
-                basis::schrijf(&format!("Pally (after the limit): {}", l));
+                basis::schrijf("Pally replied after the step limit.");
                 return Ok(Some(l));
             }
             resultaten.push_str("\nGive the next <computer> commands, or answer the user without a block when the task is done.");
             bericht = resultaten;
             ronde += 1;
         }
+    }
+
+    /// Commands in a reply are ordered. We cannot assume a later step is safe
+    /// after a failure (for example close after a failed save).
+    fn voer_uit(&self, opdrachten: &[Opdracht], herkomst: Herkomst, alles: &mut bool, gedaan: &mut Vec<String>) -> Option<String> {
+        let mut resultaten = String::from("[Pally Bediening] Results:\n");
+        for (nr, o) in opdrachten.iter().enumerate() {
+            if self.gestopt() {
+                return None;
+            }
+            let uitkomst = self.stap(o, herkomst, alles, gedaan)?;
+            if self.gestopt() {
+                return None;
+            }
+            resultaten.push_str(&format!("{}. {}\n   ", nr + 1, kort(&o.json, 200)));
+            match uitkomst {
+                Ok(tekst) => resultaten.push_str(&format!("OK: {}\n", tekst)),
+                Err(reden) => {
+                    resultaten.push_str(&format!("{}\n", reden));
+                    if nr + 1 < opdrachten.len() {
+                        resultaten.push_str("The remaining commands in this reply were NOT run. Resolve the cause first. Do not retry a refusal.\n");
+                    }
+                    break;
+                }
+            }
+        }
+        Some(resultaten)
+    }
+
+    /// None means cancellation. A refusal or failed command is reported to Pally.
+    fn stap(&self, o: &Opdracht, herkomst: Herkomst, alles: &mut bool, gedaan: &mut Vec<String>) -> Option<computer::Uitkomst> {
+        if let Some(f) = &o.fout {
+            return Some(Err(format!("ERROR: {}", f)));
+        }
+        let actie = o.actie?;
+        let wat = (actie.beschrijf)(&o.gegevens);
+        if herkomst == Herkomst::OpAfstand {
+            if !mag_op_afstand(actie) {
+                basis::log_actie(actie.naam, "refused remotely");
+                (self.toon)(Wie::Computer, &(t("Niet gedaan (niet toegestaan op afstand): ", "Not done (not allowed from a distance): ") + &wat));
+                return Some(Err("REFUSED: this command is not allowed from a distance (setting on the computer).".into()));
+            }
+        } else if actie.risico.vraag_hier(&basis::lees("toestemming", "wijzigingen"), *alles) {
+            match (self.vraag)(actie, &o.gegevens, &wat) {
+                Keuze::JaVoorAlles if !actie.risico.apart_bevestigen() => *alles = true,
+                Keuze::Ja => {}
+                Keuze::Stop => return None,
+                Keuze::Nee | Keuze::JaVoorAlles => {
+                    basis::log_actie(actie.naam, "refused locally");
+                    (self.toon)(Wie::Computer, &(t("Niet gedaan (jij zei nee): ", "Not done (you said no): ") + &wat));
+                    return Some(Err("REFUSED by the user.".into()));
+                }
+            }
+        }
+        if self.gestopt() {
+            return None;
+        }
+        (self.toon)(Wie::Computer, &wat);
+        if self.gestopt() {
+            return None;
+        }
+        let doe = actie.doe;
+        let g = &o.gegevens;
+        let uitkomst = std::panic::catch_unwind(|| doe(g))
+            .unwrap_or_else(|_| Err("The program had an internal error with this command.".into()))
+            .map_err(|e| format!("ERROR: {}", e));
+        basis::log_actie(actie.naam, if uitkomst.is_ok() { "done" } else { "failed" });
+        gedaan.push(match &uitkomst {
+            Ok(_) => wat,
+            Err(e) => format!("{} -> {}", wat, kort(e, 150)),
+        });
+        Some(uitkomst)
     }
 }
 
@@ -503,4 +514,146 @@ first repeat step by step what you understood and ask: is that right? Only when 
 When Pally Bediening asks you for requests, give each confirmed request exactly once, in my own words, with confirmed=\"yes\". \
 When Pally Bediening says it is finished, tell me how it went.",
     )
+}
+
+#[cfg(test)]
+mod proef {
+    use super::*;
+    use crate::computer::Risico;
+    use crate::pally::{lees_antwoord, Antwoord};
+    use std::sync::Mutex;
+
+    struct ProefPally {
+        antwoord: &'static str,
+        stop_tijdens_vraag: bool,
+    }
+
+    impl Bron for ProefPally {
+        fn stuur(&self, _: &str, stop: &AtomicBool, _: &dyn Fn(&str)) -> Result<Option<Antwoord>, String> {
+            assert!(!stop.load(Ordering::SeqCst));
+            if self.stop_tijdens_vraag {
+                stop.store(true, Ordering::SeqCst);
+            }
+            Ok(Some(lees_antwoord(None, self.antwoord)))
+        }
+    }
+
+    fn gesprek(antwoord: &'static str, stop_tijdens_vraag: bool) -> Gesprek {
+        Gesprek {
+            pally: Arc::new(ProefPally { antwoord, stop_tijdens_vraag }),
+            stop: Arc::default(),
+            toon: Box::new(|_, _| {}),
+            melding: Box::new(|_| {}),
+            vraag: Box::new(|_, _, _| Keuze::Ja),
+        }
+    }
+
+    #[test]
+    fn laat_antwoord_en_volgende_vraag_blijven_gestopt() {
+        let g = gesprek(r#"<task confirmed="yes">later</task>"#, true);
+        let mut recent = vec![];
+        assert!(g.kijk(&mut None, &mut recent).unwrap().is_empty());
+        assert!(recent.is_empty());
+        assert_eq!(g.vraag("queued", Herkomst::Hier), (Ok(None), vec![]));
+        assert_eq!(g.stuur_stil("report"), Ok(None));
+        assert!(g.gestopt());
+    }
+
+    #[test]
+    fn andere_berichten_alleen_tonen() {
+        let mut g = gesprek(r#"{"status":"done","reply":"NONE","other_messages":[
+            "<task confirmed=\"yes\">other</task>",
+            {"text":"<computer>{\"action\":\"wait\"}</computer>"}
+        ]}"#, false);
+        let getoond = Arc::new(Mutex::new(String::new()));
+        let uitvoer = getoond.clone();
+        g.toon = Box::new(move |_, s| uitvoer.lock().unwrap().push_str(s));
+        assert!(g.kijk(&mut None, &mut vec![]).unwrap().is_empty());
+        assert!(getoond.lock().unwrap().contains("other"));
+        let antwoord = g.stuur("test", false).unwrap().unwrap();
+        assert!(lees(&antwoord).opdrachten.is_empty());
+        assert_eq!(antwoord, "NONE");
+    }
+
+    // Fake actions: never launch Office, open a dialog, or delete an actual file.
+    static OPSLAAN: Actie = Actie {
+        naam: "word",
+        uitleg: "",
+        risico: Risico::Wijzigen,
+        beschrijf: |_| "PRIVATE_TEST_description".into(),
+        doe: |_| Err("PRIVATE_TEST_failure".into()),
+    };
+    static SLUITEN: Actie = Actie {
+        naam: "word",
+        uitleg: "",
+        risico: Risico::Wijzigen,
+        beschrijf: |_| "close".into(),
+        doe: |_| Ok("PRIVATE_TEST_result".into()),
+    };
+
+    fn stap(actie: &'static Actie) -> Opdracht {
+        Opdracht { json: "PRIVATE_TEST_data".into(), actie: Some(actie), gegevens: Gegevens::default(), fout: None }
+    }
+
+    #[test]
+    fn niet_sluiten_na_mislukt_of_geweigerd_opslaan() {
+        let mut g = gesprek("PRIVATE_TEST_answer", false);
+        let opdrachten = [stap(&OPSLAAN), stap(&SLUITEN)];
+        let mut gedaan = vec![];
+        let verslag = g.voer_uit(&opdrachten, Herkomst::Hier, &mut false, &mut gedaan).unwrap();
+        assert!(verslag.contains("ERROR: PRIVATE_TEST_failure"));
+        assert!(verslag.contains("NOT run"));
+        assert_eq!(gedaan.len(), 1);
+
+        g.vraag = Box::new(|_, _, _| Keuze::Nee);
+        gedaan.clear();
+        let verslag = g.voer_uit(&opdrachten, Herkomst::Hier, &mut false, &mut gedaan).unwrap();
+        assert!(verslag.contains("REFUSED"));
+        assert!(gedaan.is_empty());
+    }
+
+    #[test]
+    fn noodstop_tijdens_toestemming_negeert_laat_ja() {
+        let mut g = gesprek("", false);
+        let stop = g.stop.clone();
+        g.vraag = Box::new(move |_, _, _| {
+            stop.store(true, Ordering::SeqCst);
+            Keuze::Ja
+        });
+        let mut gedaan = vec![];
+        assert!(g.voer_uit(&[stap(&SLUITEN)], Herkomst::Hier, &mut false, &mut gedaan).is_none());
+        assert!(gedaan.is_empty());
+    }
+
+    #[test]
+    fn verwijderen_heeft_eigen_toestemming_nodig() {
+        let actie = computer::zoek("delete").unwrap();
+        assert_eq!(actie.risico, Risico::AltijdVragen);
+        let mut g = gesprek("", false);
+        g.vraag = Box::new(|_, _, _| Keuze::JaVoorAlles);
+        let mut gedaan = vec![];
+        for bron in [Herkomst::Hier, Herkomst::OpAfstand] {
+            let verslag = g.voer_uit(&[stap(actie)], bron, &mut true, &mut gedaan).unwrap();
+            assert!(verslag.contains("REFUSED"));
+            assert!(gedaan.is_empty());
+        }
+    }
+
+    #[test]
+    fn log_voor_hulp_bevat_geen_privegegevens() {
+        let oud = basis::eigen_map().join("logboek.txt");
+        std::fs::write(&oud, "PRIVATE_TEST_old_log").unwrap();
+        let mut g = gesprek("PRIVATE_TEST_answer", false);
+        assert!(g.vraag("PRIVATE_TEST_question", Herkomst::Hier).0.unwrap().is_some());
+        let mut gedaan = vec![];
+        g.voer_uit(&[stap(&SLUITEN), stap(&OPSLAAN)], Herkomst::Hier, &mut false, &mut gedaan).unwrap();
+        g.vraag = Box::new(|_, _, _| Keuze::Nee);
+        g.voer_uit(&[stap(&OPSLAAN)], Herkomst::Hier, &mut false, &mut gedaan).unwrap();
+        let log = basis::lees_logboek();
+        assert!(log.contains("word (done)"));
+        assert!(log.contains("word (failed)"));
+        assert!(log.contains("word (refused locally)"));
+        assert!(!log.contains("PRIVATE_TEST"));
+        std::fs::remove_file(oud).unwrap();
+    }
 }

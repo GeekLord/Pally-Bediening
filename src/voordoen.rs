@@ -428,7 +428,7 @@ fn naar_venster(w: &Value) -> Result<(), String> {
         if begin.elapsed() > Duration::from_millis(400) {
             let vensters: Vec<HWND> = computer::alle_vensters().into_iter().filter(|&h| van_prog(h)).collect();
             if let Some(&h) = vensters.iter().find(|&&h| computer::titel(h) == titel).or(if begin.elapsed() > Duration::from_millis(1500) { vensters.first() } else { None }) {
-                computer::zet_voor(h);
+                computer::zet_voor(h)?;
                 std::thread::sleep(Duration::from_millis(200));
             }
         }
@@ -447,7 +447,7 @@ pub fn nadoen(naam: &str, vervang: &serde_json::Map<String, Value>, stop: &dyn F
         let namen: Vec<String> = alle().into_iter().map(|s| s.naam).collect();
         return Err(format!("There is nothing shown under the name \"{}\". Known: {}", naam, if namen.is_empty() { "(none yet)".into() } else { namen.join(", ") }));
     };
-    basis::schrijf(&format!("Repeating: {} ({} steps)", stuk.naam, stuk.stappen.len()));
+    basis::log_getal("Repeating steps", stuk.stappen.len());
     for (i, s) in stuk.stappen.iter().enumerate() {
         if stop() {
             return Err(format!("Stopped at step {} of {}.", i + 1, stuk.stappen.len()));

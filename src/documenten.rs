@@ -22,9 +22,9 @@ pub fn voeg(l: &mut Vec<Actie>) {
     use Risico::*;
     l.push(Actie { naam: "create_document", uitleg: "Create a new file with text, without opening a program: text (.txt, .md, .csv, .html), Word (.docx), Excel (.xlsx), PDF (.pdf) or RTF (.rtf), chosen by the extension of the path. It can be saved anywhere: Documents, Desktop, an external disk, Dropbox, pCloud, OneDrive, ... {\"path\": file, \"text\": the text; in .docx/.pdf/.rtf a line starting with \"# \" is a heading and \"## \" a smaller heading, \"title\": optional title on top, \"rows\": optional for .xlsx/.csv: [[\"Name\", \"Age\"], [\"Marie\", 40]], \"open\": optional true to open it afterwards, \"overwrite\": optional true}", risico: Wijzigen,
         beschrijf: |g| t("Een bestand maken: ", "Create a file: ") + &g.s("path"), doe: maak_document });
-    l.push(Actie { naam: "word", uitleg: "Operate Microsoft Word itself (visible on the screen). {\"do\": \"new\" (new document, optional \"text\"), \"open\" (\"path\"), \"write\" (\"text\" at the cursor; new lines become paragraphs), \"read\" (text of the document), \"save\", \"save_as\" (\"path\"; .docx, .doc, .pdf, .txt, .rtf, .odt, .html by extension), \"close\", \"list\" (open documents)}. Prefer this over typing keys in Word.", risico: Wijzigen,
+    l.push(Actie { naam: "word", uitleg: "Operate Microsoft Word itself (visible on the screen). {\"do\": \"new\" (new document, optional \"text\"), \"open\" (\"path\"), \"write\" (\"text\" at the cursor; new lines become paragraphs), \"read\" (text of the document), \"save\", \"save_as\" (\"path\"; .docx, .doc, .pdf, .txt, .rtf, .odt, .html by extension), \"close\" (saved document only), \"list\" (open documents)}. Prefer this over typing keys in Word.", risico: Wijzigen,
         beschrijf: |g| office_tekst("Word", g), doe: |g| office("Word", g) });
-    l.push(Actie { naam: "excel", uitleg: "Operate Microsoft Excel itself (visible on the screen). {\"do\": \"new\", \"open\" (\"path\"), \"set_cells\" (\"cells\": {\"A1\": \"Name\", \"B2\": 12, \"C2\": \"=SUM(B1:B2)\"}, optional \"sheet\"), \"read\" (used cells of a sheet), \"save\", \"save_as\" (\"path\"; .xlsx, .xls, .csv, .pdf), \"close\", \"list\"}", risico: Wijzigen,
+    l.push(Actie { naam: "excel", uitleg: "Operate Microsoft Excel itself (visible on the screen). {\"do\": \"new\", \"open\" (\"path\"), \"set_cells\" (\"cells\": {\"A1\": \"Name\", \"B2\": 12, \"C2\": \"=SUM(B1:B2)\"}, optional \"sheet\"), \"read\" (used cells of a sheet), \"save\", \"save_as\" (\"path\"; .xlsx, .xls, .csv, .pdf), \"close\" (saved workbook only), \"list\"}", risico: Wijzigen,
         beschrijf: |g| office_tekst("Excel", g), doe: |g| office("Excel", g) });
     l.push(Actie { naam: "goldwave", uitleg: GOLDWAVE_UITLEG, risico: Wijzigen, beschrijf: goldwave_tekst, doe: goldwave });
 }
@@ -424,7 +424,7 @@ fn office_tekst(prog: &str, g: &Gegevens) -> String {
         "read" => format!("{}: {}", prog, t("het document lezen", "read the document")),
         "save" => format!("{}: {}", prog, t("opslaan", "save")),
         "save_as" => format!("{}: {}{}", prog, t("opslaan als ", "save as "), p),
-        "close" => format!("{}: {}", prog, t("het document sluiten", "close the document")),
+        "close" => format!("{}: {}", prog, t("het document sluiten als alles is opgeslagen", "close the document only if saved")),
         "list" => format!("{}: {}", prog, t("kijken welke documenten open zijn", "see which documents are open")),
         _ => format!("{}: {}", prog, doe),
     }
@@ -442,13 +442,23 @@ switch ($doe) {
  'open'  { $d = $w.Documents.Open($pad); $w.Activate(); "Opened: " + $d.FullName }
  'write' { $d = Doc; $r = $w.Selection.Range; $r.Text = $t; $w.Selection.SetRange($r.End, $r.End); "Written " + $t.Length + " characters in " + $d.Name }
  'read'  { $d = Doc; $x = $d.Content.Text; if ($x.Length -gt 20000) { $x = $x.Substring(0, 20000) + ' ... (cut off)' }; "Document " + $d.FullName + ":`n" + ($x -replace "`r", "`n") }
- 'save'  { $d = Doc; $d.Save(); "Saved: " + $d.FullName }
+ 'save'  {
+   $d = Doc
+   if (-not $d.Path) { 'New document: use save_as with a file name. The document is still open.'; exit 1 }
+   $d.Save()
+   if (-not $d.Saved) { 'Word did not save the document. It is still open.'; exit 1 }
+   "Saved: " + $d.FullName }
  'save_as' {
    $d = Doc; $ext = [IO.Path]::GetExtension($pad).ToLower()
    $f = switch ($ext) { '.doc' {0} '.pdf' {17} '.txt' {7} '.rtf' {6} '.odt' {23} '.html' {8} '.htm' {8} '.xps' {18} default {16} }
    $map = [IO.Path]::GetDirectoryName($pad); if ($map -and -not (Test-Path $map)) { New-Item -ItemType Directory -Path $map | Out-Null }
-   $d.SaveAs2([ref]$pad, [ref]$f); "Saved as: " + $pad }
- 'close' { $d = Doc; $n = $d.Name; $d.Close(0); "Closed " + $n + " (without saving changes since the last save)" }
+   $d.SaveAs2([ref]$pad, [ref]$f)
+   if ($ext -notin '.pdf','.xps' -and -not $d.Saved) { 'Word did not save the document. It is still open.'; exit 1 }
+   "Saved as: " + $pad }
+ 'close' {
+   $d = Doc
+   if (-not $d.Saved -or -not $d.Path) { 'Word has unsaved work. The document is still open. Save it first or let the user close it.'; exit 1 }
+   $n = $d.Name; $d.Close(); "Closed " + $n }
  'list'  { if ($w.Documents.Count -eq 0) { 'No documents open.' } else { foreach ($d in $w.Documents) { '- ' + $d.FullName } } }
  default { throw '"do" must be new, open, write, read, save, save_as, close or list.' }
 }
@@ -472,14 +482,23 @@ switch ($doe) {
    $s = Blad; $u = $s.UsedRange; $uit = "Sheet " + $s.Name + " (" + $u.Address(0,0) + "):`n"
    foreach ($r in $u.Rows) { $cellen = @(); foreach ($c in $r.Cells) { if ($c.Text -ne '') { $cellen += ($c.Address(0,0) + '=' + $c.Text) } }; if ($cellen.Count) { $uit += ($cellen -join "`t") + "`n" }; if ($uit.Length -gt 20000) { $uit += '... (cut off)'; break } }
    $uit }
- 'save' { $b = Boek; $b.Save(); "Saved: " + $b.FullName }
+ 'save' {
+   $b = Boek
+   if (-not $b.Path) { 'New workbook: use save_as with a file name. The workbook is still open.'; exit 1 }
+   $b.Save()
+   if (-not $b.Saved) { 'Excel did not save the workbook. It is still open.'; exit 1 }
+   "Saved: " + $b.FullName }
  'save_as' {
    $b = Boek; $ext = [IO.Path]::GetExtension($pad).ToLower()
    $map = [IO.Path]::GetDirectoryName($pad); if ($map -and -not (Test-Path $map)) { New-Item -ItemType Directory -Path $map | Out-Null }
    $x.DisplayAlerts = $false
    try { if ($ext -eq '.pdf') { $b.ExportAsFixedFormat(0, $pad) } else { $f = switch ($ext) { '.xls' {56} '.csv' {6} '.ods' {60} default {51} }; $b.SaveAs($pad, $f) } } finally { $x.DisplayAlerts = $true }
+   if ($ext -ne '.pdf' -and -not $b.Saved) { 'Excel did not save the workbook. It is still open.'; exit 1 }
    "Saved as: " + $pad }
- 'close' { $b = Boek; $n = $b.Name; $b.Close($false); "Closed " + $n + " (without saving changes since the last save)" }
+ 'close' {
+   $b = Boek
+   if (-not $b.Saved -or -not $b.Path) { 'Excel has unsaved work. The workbook is still open. Save it first or let the user close it.'; exit 1 }
+   $n = $b.Name; $b.Close(); "Closed " + $n }
  'list'  { if ($x.Workbooks.Count -eq 0) { 'No workbooks open.' } else { foreach ($b in $x.Workbooks) { '- ' + $b.FullName } } }
  default { throw '"do" must be new, open, set_cells, read, save, save_as, close or list.' }
 }
@@ -702,7 +721,7 @@ fn voer_uit(h: windows::Win32::Foundation::HWND, wat: &str) -> Result<(), String
         crate::uia::menu_pad(h, &stappen)?;
         return Ok(());
     }
-    computer::zet_voor(h);
+    computer::zet_voor(h)?;
     computer::druk(wat)
 }
 
@@ -714,7 +733,7 @@ fn vul_bestandsnaam(dialoog: windows::Win32::Foundation::HWND, pad: &Path) -> Re
     let p = pad.display().to_string();
     crate::uia::vul_veld(dialoog, &["File name", "Bestandsnaam", "Filename", "Naam"], &p)?;
     std::thread::sleep(Duration::from_millis(200));
-    computer::zet_voor(dialoog);
+    computer::zet_voor(dialoog)?;
     computer::druk_combinatie(&[0x0D]);
     std::thread::sleep(Duration::from_millis(1200));
     let nu = voorop();
@@ -816,7 +835,7 @@ fn gw_reeks(g: &Gegevens, h: windows::Win32::Foundation::HWND, toetsen: &std::co
     }
     let aantal = paden.len().max(namen.len());
     let lijst: Vec<String> = if paden.is_empty() { namen.clone() } else { paden.iter().map(|p| p.file_name().unwrap_or_default().to_string_lossy().to_string()).collect() };
-    crate::basis::schrijf(&format!("GoldWave series: {} files into {}", aantal, doel));
+    crate::basis::log_getal("GoldWave series files", aantal);
     let exe = goldwave_exe();
     // Bring one file to the front and copy it entirely.
     let kopieer = |i: usize| -> Result<(), String> {
@@ -907,7 +926,9 @@ fn gw_opslaan_wav(h: windows::Win32::Foundation::HWND, toetsen: &std::collection
     if crate::uia::vul_veld(d, &velden, &nieuw).is_err() {
         return format!(" The Save As window is open, but the file name could not be filled in. Use read_window: choose type Wave and name {}.", nieuw);
     }
-    computer::zet_voor(d);
+    if computer::zet_voor(d).is_err() {
+        return " The Save As window lost focus. The file was NOT saved. Use read_window.".into();
+    }
     computer::druk_combinatie(&[0x0D]);
     std::thread::sleep(Duration::from_millis(1200));
     gw_rustig(h, 120);
@@ -937,11 +958,11 @@ fn goldwave(g: &Gegevens) -> Uitkomst {
             computer::shell_start(&exe.display().to_string(), &format!("-same \"{}\"", p.display()))?;
             std::thread::sleep(Duration::from_millis(1500));
             let h = wacht_op_goldwave(20).ok_or("GoldWave did not appear within 20 seconds.")?;
-            computer::zet_voor(h);
+            computer::zet_voor(h)?;
             return Ok(format!("Opened {} in GoldWave. Window: {}", p.display(), computer::titel(h)));
         }
         if let Some(h) = goldwave_venster() {
-            computer::zet_voor(h);
+            computer::zet_voor(h)?;
             return Ok(format!("GoldWave was already open; now in front: {}", computer::titel(h)));
         }
         match exe {
@@ -952,7 +973,7 @@ fn goldwave(g: &Gegevens) -> Uitkomst {
         }
         let h = wacht_op_goldwave(30).ok_or("GoldWave did not appear within 30 seconds.")?;
         std::thread::sleep(Duration::from_millis(800));
-        computer::zet_voor(h);
+        computer::zet_voor(h)?;
         return Ok(format!("GoldWave started: {}", computer::titel(h)));
     }
     let h = goldwave_venster().ok_or("GoldWave is not open. Use goldwave with do start first.")?;
@@ -977,7 +998,7 @@ fn goldwave(g: &Gegevens) -> Uitkomst {
                     begin, einde
                 ));
             }
-            computer::zet_voor(d);
+            computer::zet_voor(d)?;
             computer::druk_combinatie(&[0x0D]);
             std::thread::sleep(Duration::from_millis(400));
             Ok(format!("Selected from {} to {}.", begin, einde))
@@ -1016,7 +1037,7 @@ fn goldwave(g: &Gegevens) -> Uitkomst {
                     computer::druk_combinatie(&[0x1B]);
                     return Err("Could not move the start marker to the finish marker, so the mix was NOT done. Tell the user.".into());
                 }
-                computer::zet_voor(d);
+                computer::zet_voor(d)?;
                 computer::druk_combinatie(&[0x0D]);
                 std::thread::sleep(Duration::from_millis(600));
                 if voorop() != h {
@@ -1053,7 +1074,7 @@ fn goldwave(g: &Gegevens) -> Uitkomst {
             if !niet.is_empty() {
                 return Err(format!("The GoldWave window is open, but these fields were not found by name: {}. Use read_window and set_field, then press enter.", niet.join(", ")));
             }
-            computer::zet_voor(d);
+            computer::zet_voor(d)?;
             computer::druk_combinatie(&[0x0D]);
             std::thread::sleep(Duration::from_millis(800));
             let nu = voorop();
@@ -1102,5 +1123,29 @@ mod proef {
         assert_eq!(super::gw_tijd("1:02:03,004").unwrap(), "1:02:03.004");
         assert_eq!(super::kolom(0), "A");
         assert_eq!(super::kolom(27), "AB");
+    }
+
+    #[test]
+    fn office_laat_niet_opgeslagen_werk_open() {
+        // Exercise both production close branches in Windows PowerShell with
+        // fake objects instead of connecting to the user's Office applications.
+        for script in [super::PS_WORD, super::PS_EXCEL] {
+            let (_, opdrachten) = script.split_once("switch ($doe) {").unwrap();
+            for (opgeslagen, pad, mag_sluiten) in [(false, "folder", false), (true, "", false), (true, "folder", true)] {
+                let test = format!(r#"
+$ErrorActionPreference = 'Stop'
+$doe = 'close'
+$doc = [PSCustomObject]@{{ Name = 'test'; Path = '{pad}'; Saved = ${opgeslagen} }}
+$doc | Add-Member ScriptMethod Close {{ if ($args.Count) {{ throw 'Unexpected close option' }}; 'CLOSE_CALLED' }}
+function Doc {{ return $doc }}
+function Boek {{ return $doc }}
+switch ($doe) {{
+{opdrachten}"#);
+                let resultaat = crate::computer::powershell(&test, &[], 15).unwrap();
+                assert_eq!(resultaat.contains("CLOSE_CALLED"), mag_sluiten, "{resultaat}");
+                assert_eq!(resultaat.contains("unsaved work"), !mag_sluiten, "{resultaat}");
+                assert_eq!(resultaat.starts_with("Exit code 0."), mag_sluiten, "{resultaat}");
+            }
+        }
     }
 }

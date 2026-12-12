@@ -3,6 +3,7 @@
 //!       Read       = look only (windows, screen, read files, system)
 //!       Change     = do something (start a program, type, click, write files)
 //!       Dangerous  = PowerShell commands, shut down, restart, sign out
+//!       Always ask = delete (requires a separate Yes on this computer)
 //! [C02] Windows: list, bring to front, close, minimize and maximize
 //! [C03] Keys and typing (SendInput); click, fill in and menus via UI Automation (uia.rs)
 //! [C05] Programs (all Start menu apps, including Store apps) and websites (always Firefox, never Edge)
@@ -25,12 +26,7 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 
 // ---------------------------------------------------------------- [C01] actions
 
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
-pub enum Risico {
-    Lezen = 0,
-    Wijzigen = 1,
-    Gevaarlijk = 2,
-}
+pub use crate::toestemming::Risico;
 
 /// The data for an action (from Pally's JSON).
 #[derive(Clone, Default)]
@@ -147,7 +143,7 @@ fn maak() -> Vec<Actie> {
         Actie { naam: "open_file", uitleg: "Open a file or folder with its normal program, or with a program you name. {\"path\": file or folder, \"program\": optional, like GoldWave or Word}", risico: Wijzigen,
             beschrijf: |g| t("Openen: ", "Open: ") + &g.s("path") + &if g.heeft("program") { t(" met ", " with ") + &g.s("program") } else { String::new() }, doe: |g| open_bestand(&g.s("path"), &g.s("program")) },
         Actie { naam: "focus_window", uitleg: "Bring a window to the front. {\"window\": part of the title or program name}", risico: Wijzigen,
-            beschrijf: |g| t("Dit venster voor zetten: ", "Bring this window to the front: ") + &g.s("window"), doe: |g| { let h = vind_venster(&g.s("window"), true)?; zet_voor(h); Ok(format!("Now in front: {}", titel(h))) } },
+            beschrijf: |g| t("Dit venster voor zetten: ", "Bring this window to the front: ") + &g.s("window"), doe: |g| { let h = vind_venster(&g.s("window"))?; zet_voor(h)?; Ok(format!("Now in front: {}", titel(h))) } },
         Actie { naam: "window", uitleg: "Close, minimize, maximize or restore a window. {\"window\": part of the title, \"do\": close|minimize|maximize|restore}", risico: Wijzigen,
             beschrijf: venster_doe_tekst, doe: venster_doe },
         Actie { naam: "press_keys", uitleg: "Press keys or shortcuts in the window. Several separated by spaces: \"ctrl+s\", \"alt+f4\", \"win+d\", \"tab tab enter\", \"down down space\", \"ctrl+f9\". {\"keys\": keys, \"window\": optional, \"repeat\": optional}", risico: Wijzigen,
@@ -178,7 +174,7 @@ fn maak() -> Vec<Actie> {
             beschrijf: |g| t("Kopiëren: ", "Copy: ") + &g.s("from") + &t(" naar ", " to ") + &g.s("to"), doe: |g| kopieer(&g.s("from"), &g.s("to"), false) },
         Actie { naam: "move", uitleg: "Move or rename a file or folder. {\"from\": path, \"to\": path or folder}", risico: Wijzigen,
             beschrijf: |g| t("Verplaatsen of hernoemen: ", "Move or rename: ") + &g.s("from") + &t(" naar ", " to ") + &g.s("to"), doe: |g| kopieer(&g.s("from"), &g.s("to"), true) },
-        Actie { naam: "delete", uitleg: "Move a file or folder to the Recycle Bin. {\"path\": path}", risico: Wijzigen,
+        Actie { naam: "delete", uitleg: "Move a file or folder to the Recycle Bin. Requires a separate Yes on this computer. {\"path\": path}", risico: AltijdVragen,
             beschrijf: |g| t("Naar de prullenbak: ", "To the Recycle Bin: ") + &g.s("path"), doe: |g| verwijder(&g.s("path")) },
 
         // ----- Dangerous -----
@@ -327,19 +323,18 @@ pub fn doel() -> Option<HWND> {
     None
 }
 
-pub fn vind_venster(naam: &str, verplicht: bool) -> Result<HWND, String> {
+pub fn vind_venster(naam: &str) -> Result<HWND, String> {
     let geen = || "No window is active. Use focus_window or open_program first.".to_string();
     // On the sign-in screen: the window that is in front there (the sign-in screen itself).
     if crate::gesprek::INLOGSCHERM.load(std::sync::atomic::Ordering::SeqCst) {
+        if !naam.trim().is_empty() {
+            return Err("Cannot verify a named window on the sign-in screen.".into());
+        }
         let h = unsafe { GetForegroundWindow() };
-        return if h.0.is_null() && verplicht { Err("The sign-in screen has no window yet. Wait a few seconds.".into()) } else { Ok(h) };
+        return if h.0.is_null() { Err("The sign-in screen has no window yet. Wait a few seconds.".into()) } else { Ok(h) };
     }
     if naam.trim().is_empty() {
-        return match doel() {
-            Some(h) => Ok(h),
-            None if verplicht => Err(geen()),
-            None => Ok(HWND::default()),
-        };
+        return doel().ok_or_else(geen);
     }
     let z = naam.trim().to_lowercase();
     let mut beste = (0, HWND::default());
@@ -363,18 +358,23 @@ pub fn vind_venster(naam: &str, verplicht: bool) -> Result<HWND, String> {
         }
     }
     if beste.0 == 0 {
-        if verplicht {
-            return Err(format!("No window found with \"{}\". Use list_windows to see the open windows.", naam));
-        }
-        return Ok(HWND::default());
+        return Err(format!("No window found with \"{}\". Use list_windows to see the open windows.", naam));
     }
     Ok(beste.1)
 }
 
-pub fn zet_voor(h: HWND) {
+/// A request to bring a window forward is not proof that it has focus.
+pub fn controleer_voor(h: HWND) -> Result<(), String> {
+    if h.0.is_null() || unsafe { GetForegroundWindow() != h || !IsWindow(h).as_bool() || !IsWindowVisible(h).as_bool() || IsIconic(h).as_bool() } {
+        return Err("The requested window is not in front. Use read_window again before continuing.".into());
+    }
+    Ok(())
+}
+
+pub fn zet_voor(h: HWND) -> Result<(), String> {
     use windows::Win32::System::Threading::GetCurrentThreadId;
-    if h.0.is_null() {
-        return;
+    if h.0.is_null() || !unsafe { IsWindow(h).as_bool() } {
+        return Err("That window is gone. Use read_window again.".into());
     }
     unsafe {
         if IsIconic(h).as_bool() {
@@ -382,7 +382,7 @@ pub fn zet_voor(h: HWND) {
         }
         let nu = GetForegroundWindow();
         if nu == h {
-            return;
+            return controleer_voor(h);
         }
         let draad_nu = GetWindowThreadProcessId(nu, None);
         let ik = GetCurrentThreadId();
@@ -400,6 +400,7 @@ pub fn zet_voor(h: HWND) {
         }
     }
     std::thread::sleep(Duration::from_millis(150));
+    controleer_voor(h)
 }
 
 pub fn venster_naam(g: &Gegevens) -> String {
@@ -427,7 +428,7 @@ fn venster_doe_tekst(g: &Gegevens) -> String {
 }
 
 fn venster_doe(g: &Gegevens) -> Uitkomst {
-    let h = vind_venster(&g.s("window"), true)?;
+    let h = vind_venster(&g.s("window"))?;
     let tt = titel(h);
     unsafe {
         match g.s("do").to_lowercase().as_str() {
@@ -609,11 +610,8 @@ pub fn druk(toetsen: &str) -> Result<(), String> {
 }
 
 pub fn naar_doel(g: &Gegevens) -> Result<HWND, String> {
-    let h = vind_venster(&g.s("window"), false)?;
-    if h.0.is_null() {
-        return Err("No window is active. Use focus_window or open_program first.".into());
-    }
-    zet_voor(h);
+    let h = vind_venster(&g.s("window"))?;
+    zet_voor(h)?;
     Ok(h)
 }
 
@@ -643,16 +641,20 @@ fn druk_toetsen(g: &Gegevens) -> Uitkomst {
     let reeks = lees_toetsen(&g.s("keys"))?;
     mag_bij_uac()?;
     if via_dienst() {
+        if !g.s("window").trim().is_empty() {
+            return Err("Cannot verify the requested window on a secure screen. No input sent.".into());
+        }
         let keer = g.i("repeat", 1).clamp(1, 50);
         for _ in 0..keer {
             crate::dienst::stuur("toetsen", &g.s("keys"))?;
         }
         return Ok(format!("Pressed {} on the secure screen (sign-in, lock screen or administrator question).", g.s("keys")));
     }
-    naar_doel(g)?;
+    let h = naar_doel(g)?;
     let keer = g.i("repeat", 1).clamp(1, 50);
     for _ in 0..keer {
         for c in &reeks {
+            controleer_voor(h)?;
             druk_combinatie(c);
         }
     }
@@ -667,15 +669,23 @@ fn typ(g: &Gegevens) -> Uitkomst {
     }
     mag_bij_uac()?;
     if via_dienst() {
+        if !g.s("window").trim().is_empty() {
+            return Err("Cannot verify the requested window on a secure screen. No input sent.".into());
+        }
         crate::dienst::stuur("typ", &tekst)?;
         return Ok(format!("Typed {} characters on the secure screen.", tekst.chars().count()));
     }
-    naar_doel(g)?;
-    typ_tekst(&tekst);
+    let h = naar_doel(g)?;
+    typ_bewaakt(&tekst, || controleer_voor(h))?;
     Ok(format!("Typed {} characters in {}.", tekst.chars().count(), voorop_titel()))
 }
 
 pub fn typ_tekst(tekst: &str) {
+    let _ = typ_bewaakt(tekst, || Ok(()));
+}
+
+/// Verify the target again before every batch, not just before a long paste.
+pub fn typ_bewaakt(tekst: &str, controle: impl Fn() -> Result<(), String>) -> Result<(), String> {
     let tekst = tekst.replace("\r\n", "\n").replace('\r', "\n");
     let mut v: Vec<INPUT> = vec![];
     for c in tekst.encode_utf16() {
@@ -694,23 +704,34 @@ pub fn typ_tekst(tekst: &str) {
             }
         }
         if v.len() >= 200 {
+            controle()?;
             stuur(&v);
             v.clear();
             std::thread::sleep(Duration::from_millis(20));
         }
     }
-    stuur(&v);
+    if !v.is_empty() {
+        controle()?;
+        stuur(&v);
+    }
     std::thread::sleep(Duration::from_millis(100));
+    Ok(())
 }
 
-/// Click with the mouse on a spot on the screen.
-pub fn muisklik(x: i32, y: i32) {
+/// A popup or another application may be covering the requested control.
+pub fn muisklik(h: HWND, pt: windows::Win32::Foundation::POINT) -> Result<(), String> {
     unsafe {
-        let _ = SetCursorPos(x, y);
+        controleer_voor(h)?;
+        SetCursorPos(pt.x, pt.y).map_err(|e| e.to_string())?;
+        if GetAncestor(WindowFromPoint(pt), GA_ROOT) != h {
+            return Err("The control is covered or no longer visible. Use read_window again.".into());
+        }
+        controleer_voor(h)?;
         let neer = INPUT { r#type: INPUT_MOUSE, Anonymous: INPUT_0 { mi: MOUSEINPUT { dwFlags: MOUSEEVENTF_LEFTDOWN, ..Default::default() } } };
         let op = INPUT { r#type: INPUT_MOUSE, Anonymous: INPUT_0 { mi: MOUSEINPUT { dwFlags: MOUSEEVENTF_LEFTUP, ..Default::default() } } };
         SendInput(&[neer, op], std::mem::size_of::<INPUT>() as i32);
     }
+    Ok(())
 }
 
 // ---------------------------------------------------------------- [C05] programs and websites

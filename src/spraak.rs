@@ -3,7 +3,7 @@
 //! - JAWS via the JAWS COM API (FreedomSci.JawsApi, SayString) if JAWS is running;
 //! - otherwise via the window (a live region that NVDA and Narrator read) if the program is in front;
 //! - otherwise with the Windows voice (SAPI), so an announcement is always audible.
-//! Every announcement also goes into the log.
+//! Announcements can contain private information and are never logged.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
@@ -26,11 +26,6 @@ static UI: OnceLock<UiMelder> = OnceLock::new();
 /// The window speaks an announcement via a live region (only if it is in front).
 pub fn zet_ui_melder(f: impl Fn(String) + Send + Sync + 'static) {
     let _ = UI.set(Box::new(f));
-}
-
-pub fn zeg(tekst: &str) {
-    crate::basis::schrijf(&format!("Announcement: {}", tekst));
-    zeg_zonder_log(tekst);
 }
 
 pub fn zeg_zonder_log(tekst: &str) {
