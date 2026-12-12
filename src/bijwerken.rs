@@ -52,17 +52,17 @@ pub fn zoek() -> Result<Option<Update>, String> {
     if !ingesteld() {
         return Err(t("Er is nog geen plek voor updates ingesteld.", "No place for updates has been set up yet."));
     }
-    let mut r = crate::pally::agent().get(&als_download(UPDATE_ADRES)).call().map_err(|e| {
-        basis::fout("fetching update", e);
+    let mut r = crate::pally::agent().get(&als_download(UPDATE_ADRES)).call().map_err(|_| {
+        basis::fout("fetching update");
         t("De update kan niet worden opgehaald. Werkt je internet?", "The update cannot be downloaded. Is your internet working?")
     })?;
     if r.status().as_u16() >= 300 {
-        basis::fout("fetching update", r.status());
+        basis::log_getal("Update HTTP status", r.status().as_u16() as usize);
         return Err(t("De plek voor updates is niet bereikbaar. Probeer het later nog eens.", "The update location cannot be reached. Please try again later."));
     }
     let zip = r.body_mut().with_config().limit(200 * 1024 * 1024).read_to_vec().map_err(|e| e.to_string())?;
-    let mut archief = zip::ZipArchive::new(std::io::Cursor::new(zip)).map_err(|e| {
-        basis::fout("unpacking update", e);
+    let mut archief = zip::ZipArchive::new(std::io::Cursor::new(zip)).map_err(|_| {
+        basis::fout("unpacking update");
         t("De update is niet goed binnengekomen. Probeer het later nog eens.", "The update did not arrive correctly. Please try again later.")
     })?;
     let mut versie = String::new();
@@ -145,8 +145,8 @@ pub fn handtekening_goed(pad: &Path) -> Result<(), String> {
         let _ = WinVerifyTrust(windows::Win32::Foundation::HWND(-1isize as _), &mut actie, &mut data as *mut _ as *mut _);
     }
     let _ = HANDLE::default();
-    uitkomst.map_err(|e| {
-        basis::fout("update signature", e);
+    uitkomst.map_err(|_| {
+        basis::fout("update signature");
         t("De update is niet echt van de maker, of is onderweg veranderd. Hij wordt NIET geïnstalleerd.", "The update is not really from the maker, or was changed on the way. It will NOT be installed.")
     })
 }
@@ -167,7 +167,7 @@ pub fn installeer(u: &Update) -> Result<(), String> {
         let _ = std::fs::rename(&vorige, &exe);
         return Err(format!("{}{}", t("Het programma kan niet worden vervangen: ", "The program cannot be replaced: "), e));
     }
-    basis::schrijf(&format!("Updated from {} to {}.", basis::VERSIE, u.versie));
+    basis::schrijf("Update installed.");
     // Also update the service for the sign-in screen (one Windows prompt).
     if crate::dienst::geinstalleerd() {
         let _ = crate::beheer::als_beheerder("--installeer-dienst");

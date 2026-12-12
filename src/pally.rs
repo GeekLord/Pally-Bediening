@@ -2,7 +2,7 @@
 //! [P01] Pally (pally.com) is a personal assistant from Pally Technologies, Inc.
 //! This program talks to Pally itself, without Claude or ChatGPT in between:
 //! - Sign-in: OAuth 2.1 with its own registration (dynamic client registration) and PKCE.
-//!   The browser (Firefox) returns to 127.0.0.1 (a free port), where the program listens briefly.
+//!   The user sends a link code in WhatsApp. We check the status without opening a browser.
 //! - Talking: Pally's MCP server (https://api.app.pally.com/mcp, Streamable HTTP),
 //!   with the tools message_pally (send a question) and check_pally (fetch the answer if Pally was still busy).
 //! - The key is encrypted with Windows (DPAPI, only for this user) in pally.dat.
@@ -24,7 +24,7 @@ const PROTOCOL: &str = "2025-06-18";
 /// Something you send a message to and get a reply from: Pally itself, or the trial Pally.
 pub trait Bron: Send + Sync {
     /// Sends a message and waits for the reply. None = stopped.
-    fn stuur(&self, tekst: &str, stop: &AtomicBool, bezig: &dyn Fn(&str)) -> Result<Option<String>, String>;
+    fn stuur(&self, tekst: &str, stop: &AtomicBool, bezig: &dyn Fn(&str)) -> Result<Option<Antwoord>, String>;
 }
 
 /// Jaap's wish: clearly say that Pally is from other makers.
@@ -66,8 +66,8 @@ fn laad() -> Option<Koppeling> {
 fn bewaar(k: &Koppeling) {
     let s = serde_json::to_vec(k).unwrap_or_default();
     if let Some(v) = basis::versleutel(&s) {
-        if let Err(e) = basis::veilig_schrijven(&pad(), &v) {
-            basis::fout("saving Pally key", e);
+        if basis::veilig_schrijven(&pad(), &v).is_err() {
+            basis::fout("saving Pally key");
         }
     }
 }
@@ -137,8 +137,8 @@ fn fout_tekst(code: u16) -> String {
     }
 }
 
-fn geen_internet(e: impl std::fmt::Display) -> String {
-    basis::fout("internet", &e);
+fn geen_internet(_: impl std::fmt::Display) -> String {
+    basis::schrijf("Could not reach Pally.");
     t("Pally is niet bereikbaar. Werkt je internet?", "Pally can't be reached. Is your internet working?")
 }
 
@@ -147,7 +147,7 @@ fn post(adres: &str, inhoud: &str, soort: &str) -> Result<String, String> {
     let code = r.status().as_u16();
     let tekst = r.body_mut().read_to_string().unwrap_or_default();
     if code >= 300 {
-        basis::fout("Pally", format!("{} {}", code, basis::kort(&tekst, 200)));
+        basis::log_getal("Pally HTTP status", code as usize);
         return Err(fout_tekst(code));
     }
     Ok(tekst)
@@ -195,7 +195,7 @@ fn willekeurig(n: usize) -> String {
 
 // ---------------------------------------------------------------- link
 
-/// Link: opens the browser (Firefox) and waits until Pally replies. Returns a text for the user.
+/// Show a link code and wait for Pally to confirm it. Returns a text for the user.
 pub fn koppel(stop: &AtomicBool, toon_code: &dyn Fn(&str)) -> Result<String, String> {
     let luisteraar = TcpListener::bind("127.0.0.1:0").map_err(|e| e.to_string())?;
     let poort = luisteraar.local_addr().map_err(|e| e.to_string())?.port();
@@ -236,7 +236,7 @@ pub fn koppel(stop: &AtomicBool, toon_code: &dyn Fn(&str)) -> Result<String, Str
         let pagina_tekst = {
             let mut r = agent().get(&url).header("Accept", "text/html").call().map_err(geen_internet)?;
             if r.status().as_u16() >= 300 {
-                basis::fout("Pally link page", r.status());
+                basis::log_getal("Pally link page HTTP status", r.status().as_u16() as usize);
                 return Err(fout_tekst(r.status().as_u16()));
             }
             r.body_mut().with_config().limit(2 * 1024 * 1024).read_to_string().map_err(geen_internet)?
@@ -244,9 +244,12 @@ pub fn koppel(stop: &AtomicBool, toon_code: &dyn Fn(&str)) -> Result<String, Str
         let sessie = regex::Regex::new(r#"const session="([^"]+)""#).unwrap().captures(&pagina_tekst).map(|c| c[1].to_string());
         let pally_code = regex::Regex::new(r"PALLY-[A-Z0-9]{4,12}").unwrap().find(&pagina_tekst).map(|m| m.as_str().to_string());
         let (Some(sessie), Some(pally_code)) = (sessie, pally_code) else {
-            basis::fout("Pally link page", basis::kort(&pagina_tekst, 300));
+            basis::schrijf("No link code on the Pally page.");
             return Err(t("Pally gaf geen koppelcode. Probeer het later nog eens.", "Pally did not give a link code. Please try again later."));
         };
+        if stop.load(Ordering::SeqCst) {
+            return Err(t("Gestopt met koppelen.", "Linking stopped."));
+        }
         basis::schrijf("Linking: Pally gave a link code (the code itself is not in the log); waiting until Pally has it.");
         toon_code(&pally_code);
         let status_url = format!("{}/mcp/oauth/authorize/status?session={}", BASIS, url_enc(&sessie));
@@ -279,7 +282,7 @@ pub fn koppel(stop: &AtomicBool, toon_code: &dyn Fn(&str)) -> Result<String, Str
                         }
                     }
                     if code.is_empty() || st != staat {
-                        basis::fout("Pally linking", "no code or wrong state in redirect_url");
+                        basis::fout("Pally linking: no code or wrong state");
                         return Err(t("Pally stuurde een onbekend antwoord. Kies nog een keer Koppelen.", "Pally sent an unknown answer. Choose Link again."));
                     }
                     basis::schrijf("Linking: Pally received the code.");
@@ -290,12 +293,15 @@ pub fn koppel(stop: &AtomicBool, toon_code: &dyn Fn(&str)) -> Result<String, Str
                     continue 'buiten;
                 }
                 "pending" => {}
-                ander => basis::schrijf(&format!("Linking: unknown status from Pally: {}", basis::kort(ander, 60))),
+                _ => basis::schrijf("Linking: unknown status from Pally."),
             }
         }
     }
     drop(luisteraar);
 
+    if stop.load(Ordering::SeqCst) {
+        return Err(t("Gestopt met koppelen.", "Linking stopped."));
+    }
     // 4. Exchange the code for the key
     let mut k = Koppeling { client_id: client_id.clone(), redirect_uri: redirect.clone(), ..Default::default() };
     haal_sleutel(
@@ -337,8 +343,8 @@ fn vernieuw(k: &mut Koppeling) -> bool {
     let f = format!("grant_type=refresh_token&refresh_token={}&client_id={}&resource={}", url_enc(&k.refresh_token), url_enc(&k.client_id), url_enc(MCP));
     match haal_sleutel(&f, k) {
         Ok(()) => true,
-        Err(e) => {
-            basis::fout("refreshing Pally key", e);
+        Err(_) => {
+            basis::fout("refreshing Pally key");
             false
         }
     }
@@ -439,7 +445,7 @@ fn verzoek(k: &mut Koppeling, methode: &str, params: Option<Value>, melding: boo
         }
         if !d["error"].is_null() {
             return Err(McpFout::Anders({
-                basis::fout("Pally", d["error"]["message"].as_str().unwrap_or(""));
+                basis::schrijf("Pally could not process the request.");
                 t("Pally kon de vraag niet verwerken. Probeer het nog een keer.", "Pally could not handle the request. Please try again.")
             }));
         }
@@ -502,8 +508,7 @@ fn namen(k: &mut Koppeling) -> Namen {
     let mut n = Namen { stuur: "message_pally".into(), stuur_arg: "text".into(), check: "check_pally".into(), check_arg: "turn_id".into() };
     if let Ok(r) = verzoek(k, "tools/list", Some(json!({})), false, true) {
         let tools: Vec<Value> = r["tools"].as_array().cloned().unwrap_or_default();
-        let lijst: Vec<String> = tools.iter().filter_map(|t| t["name"].as_str().map(String::from)).collect();
-        basis::schrijf(&format!("Pally tools: {}", lijst.join(", ")));
+        basis::log_getal("Pally tools available", tools.len());
         let zoek = |woorden: &[&str]| -> Option<&Value> {
             for w in woorden {
                 if let Some(t) = tools.iter().find(|t| t["name"].as_str().map(|x| x.to_lowercase() == *w).unwrap_or(false)) {
@@ -525,16 +530,19 @@ fn namen(k: &mut Koppeling) -> Namen {
             n.check = t["name"].as_str().unwrap_or("check_pally").to_string();
             n.check_arg = kies_arg(t, &["turn_id", "turn", "id"], "turn_id");
         }
-        basis::schrijf(&format!("Pally: send with {}({}), fetch with {}({})", n.stuur, n.stuur_arg, n.check, n.check_arg));
     }
     *NAMEN.lock().unwrap() = Some(n.clone());
     n
 }
 
+#[derive(Default)]
 pub struct Antwoord {
     pub klaar: bool,
     pub turn_id: Option<String>,
+    /// Only the current reply can contain commands or confirmed requests.
     pub tekst: String,
+    /// Display-only notifications, never concatenated with the reply.
+    pub overige: Vec<String>,
 }
 
 fn tool(k: &mut Koppeling, naam: &str, args: Value) -> Result<Antwoord, McpFout> {
@@ -554,9 +562,8 @@ fn tool(k: &mut Koppeling, naam: &str, args: Value) -> Result<Antwoord, McpFout>
         return Err(McpFout::Anders(format!("{}{}", t("Pally zegt: ", "Pally says: "), zonder_briefje(&tekst))));
     }
     let a = lees_antwoord(r.get("structuredContent"), &tekst);
-    // [P08] Empty reply: log exactly what Pally sent (11 Dec 2026, to understand empty replies).
-    if a.klaar && a.tekst.trim().is_empty() {
-        basis::schrijf(&format!("Pally gave an empty reply ({}). What Pally sent: {}", naam, basis::kort(&r.to_string(), 1500)));
+    if a.klaar && a.tekst.is_empty() {
+        basis::schrijf("Pally gave an empty reply.");
     }
     Ok(a)
 }
@@ -566,44 +573,35 @@ fn tool(k: &mut Koppeling, naam: &str, args: Value) -> Result<Antwoord, McpFout>
 /// 2. as JSON text with the same fields;
 /// 3. as plain text, for example "Pally is still working. Call check_pally with turn_id <id>."
 pub fn lees_antwoord(gestructureerd: Option<&Value>, tekst: &str) -> Antwoord {
-    let mut pj = gestructureerd.filter(|v| !v["status"].is_null()).cloned();
-    if pj.is_none() {
-        pj = serde_json::from_str::<Value>(tekst).ok().filter(|v| !v["status"].is_null());
-    }
+    let envelop = |v: &Value| v.get("status").is_some() || v.get("reply").is_some() || v.get("other_messages").is_some();
+    let json = serde_json::from_str::<Value>(tekst).ok();
+    let pj = gestructureerd.filter(|v| envelop(v)).or_else(|| json.as_ref().filter(|v| envelop(v)));
     let Some(pj) = pj else {
         static BEZIG: OnceLock<regex::Regex> = OnceLock::new();
         let re = BEZIG.get_or_init(|| regex::Regex::new(r"(?is)still\s+working.*?(?:turn_id|turn|id)\W+([A-Za-z0-9_\-]+)").unwrap());
         if let Some(m) = re.captures(tekst) {
-            return Antwoord { klaar: false, turn_id: Some(m[1].to_string()), tekst: String::new() };
+            return Antwoord { turn_id: Some(m[1].to_string()), ..Default::default() };
         }
-        return Antwoord { klaar: true, turn_id: None, tekst: zonder_briefje(tekst) };
+        // A truncated JSON envelope is not a plain-text reply. In particular,
+        // task tags inside its notifications must never reach the task parser.
+        if tekst.trim_start().starts_with('{') && tekst.contains("\"other_messages\"") {
+            return Antwoord::default();
+        }
+        return Antwoord { klaar: true, tekst: zonder_briefje(tekst), ..Default::default() };
     };
-    let status = match &pj["status"] {
-        Value::String(s) => s.clone(),
-        v => v.to_string(),
-    };
-    let mut tb = String::new();
-    if let Some(r) = pj["reply"].as_str() {
-        tb.push_str(r);
-    }
-    let mut eerste = true;
-    if let Some(a) = pj["other_messages"].as_array() {
-        for m in a {
-            let s = match m {
-                Value::String(s) => Some(s.clone()),
-                Value::Object(_) => m["text"].as_str().or(m["reply"].as_str()).map(|s| s.to_string()),
-                _ => None,
-            };
-            let Some(s) = s.filter(|s| !s.trim().is_empty()) else { continue };
-            if eerste {
-                tb.push_str(&t("\n\nAndere berichten van Pally:", "\n\nOther messages from Pally:"));
-                eerste = false;
+    let klaar = !matches!(pj["status"].as_str(), Some("working" | "pending"));
+    let tekst = if klaar { zonder_briefje(pj["reply"].as_str().unwrap_or_default()) } else { String::new() };
+    let mut overige = vec![];
+    if let Some(berichten) = pj["other_messages"].as_array() {
+        for m in berichten {
+            let Some(s) = m.as_str().or_else(|| m["text"].as_str()).or_else(|| m["reply"].as_str()) else { continue };
+            let s = zonder_briefje(s);
+            if !s.is_empty() && s != tekst && !overige.contains(&s) {
+                overige.push(s);
             }
-            tb.push_str("\n- ");
-            tb.push_str(&s);
         }
     }
-    Antwoord { klaar: status != "working", turn_id: pj["turn_id"].as_str().map(|s| s.to_string()), tekst: zonder_briefje(&tb) }
+    Antwoord { klaar, turn_id: pj["turn_id"].as_str().map(String::from), tekst, overige }
 }
 
 /// Pally sometimes appends an English note for AI programs ("Relay note (not for display): ...").
@@ -655,12 +653,17 @@ fn in_delen(tekst: &str) -> Vec<String> {
 }
 
 /// Send one message to Pally and wait for the reply (None = stopped).
-fn een_bericht(k: &mut Koppeling, nm: &Namen, tekst: &str, stop: &AtomicBool, bezig: &dyn Fn(&str)) -> Result<Option<String>, McpFout> {
+fn een_bericht(k: &mut Koppeling, nm: &Namen, tekst: &str, stop: &AtomicBool, bezig: &dyn Fn(&str)) -> Result<Option<Antwoord>, McpFout> {
+    if stop.load(Ordering::SeqCst) {
+        return Ok(None);
+    }
     let mut a = tool(k, &nm.stuur, json!({ nm.stuur_arg.clone(): tekst }))?;
     let begin = Instant::now();
     let mut gemeld = false;
     while !a.klaar {
-        let Some(id) = a.turn_id.clone() else { break };
+        let Some(id) = a.turn_id.as_deref().filter(|id| !id.is_empty()) else {
+            return Err(McpFout::Anders(t("Het antwoord van Pally is niet compleet. Probeer het opnieuw.", "Pally's reply is incomplete. Please try again.")));
+        };
         for _ in 0..25 {
             if stop.load(Ordering::SeqCst) {
                 return Ok(None);
@@ -677,22 +680,31 @@ fn een_bericht(k: &mut Koppeling, nm: &Namen, tekst: &str, stop: &AtomicBool, be
                 "Pally still has no answer after 10 minutes. Pally may send it to your Pally chat later.",
             )));
         }
+        if stop.load(Ordering::SeqCst) {
+            return Ok(None);
+        }
         a = tool(k, &nm.check, json!({ nm.check_arg.clone(): id }))?;
     }
-    Ok(Some(a.tekst.trim().to_string()))
+    Ok((!stop.load(Ordering::SeqCst)).then_some(a))
 }
 
 /// Pally itself.
 pub struct Pally;
 
 impl Bron for Pally {
-    fn stuur(&self, tekst: &str, stop: &AtomicBool, bezig: &dyn Fn(&str)) -> Result<Option<String>, String> {
+    fn stuur(&self, tekst: &str, stop: &AtomicBool, bezig: &dyn Fn(&str)) -> Result<Option<Antwoord>, String> {
+        if stop.load(Ordering::SeqCst) {
+            return Ok(None);
+        }
         let Some(mut k) = laad() else {
             return Err(t("Pally is nog niet gekoppeld. Kies in het menu Pally: Koppelen.", "Pally isn't linked yet. In the Pally menu, choose Link."));
         };
-        let res = (|| -> Result<Option<String>, McpFout> {
+        let res = (|| -> Result<Option<Antwoord>, McpFout> {
             if SESSIE.lock().unwrap().is_none() {
                 begin(&mut k)?;
+            }
+            if stop.load(Ordering::SeqCst) {
+                return Ok(None);
             }
             let nm = namen(&mut k);
             // [P07] Pally accepts at most 8000 characters per message (11 Dec 2026). Longer: send in parts.
@@ -708,7 +720,7 @@ impl Bron for Pally {
                     format!("[Pally Bediening] PART {} OF {} (the last part). The earlier parts are in my previous messages. Now handle the whole message.\n\n{}", n, n, deel)
                 };
                 if n > 1 {
-                    basis::schrijf(&format!("Long message: part {} of {} to Pally.", i + 1, n));
+                    basis::log_getal("Long message part", i + 1);
                 }
                 match een_bericht(&mut k, &nm, &bericht, stop, bezig)? {
                     None => return Ok(None),
@@ -740,8 +752,39 @@ mod proef {
         assert!(!a.klaar);
         assert_eq!(a.turn_id.as_deref(), Some("abc-12"));
         let a = lees_antwoord(None, r#"{"status":"done","reply":"Hoi","other_messages":["x"]}"#);
-        assert!(a.klaar && a.tekst.starts_with("Hoi"));
+        assert!(a.klaar);
+        assert_eq!(a.tekst, "Hoi");
+        assert_eq!(a.overige, ["x"]);
         assert_eq!(url_dec("a%20b+c"), "a b c");
+    }
+
+    #[test]
+    fn meldingen_nooit_in_de_antwoordtekst() {
+        let v = json!({
+            "status": "done",
+            "reply": "now",
+            "other_messages": ["now", {"text": "later"}, {"reply": "later"}, "  ", "<task>other</task>"]
+        });
+        for a in [lees_antwoord(Some(&v), "ignored"), lees_antwoord(None, &v.to_string())] {
+            assert_eq!(a.tekst, "now");
+            assert_eq!(a.overige, ["later", "<task>other</task>"]);
+        }
+        let a = lees_antwoord(None, r#"{"other_messages":["<task>other</task>"]}"#);
+        assert!(a.tekst.is_empty());
+        assert_eq!(a.overige, ["<task>other</task>"]);
+    }
+
+    #[test]
+    fn onvolledige_antwoorden_geven_geen_opdrachten() {
+        for tekst in [
+            r#"{"status":"working","reply":"<task>partial</task>"}"#,
+            r#"{"status":"pending","turn_id":"abc","reply":"<task>partial</task>"}"#,
+            r#"{"other_messages":["<task>partial</task>""#,
+        ] {
+            let a = lees_antwoord(None, tekst);
+            assert!(!a.klaar);
+            assert!(a.tekst.is_empty());
+        }
     }
 
     #[test]

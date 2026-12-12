@@ -14,7 +14,8 @@ use std::io::{BufRead, BufReader, Write};
 use std::path::PathBuf;
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::mpsc::{channel, Receiver};
-use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, LazyLock, Mutex};
 use std::time::Duration;
 
 const PROTOCOL: &str = "2025-06-18";
@@ -36,7 +37,7 @@ fn tool_lijst() -> Value {
                 "inputSchema": schema(),
                 "annotations": {
                     "readOnlyHint": a.risico == Risico::Lezen,
-                    "destructiveHint": a.risico == Risico::Gevaarlijk,
+                    "destructiveHint": a.risico.apart_bevestigen(),
                 }
             })
         })
@@ -45,7 +46,7 @@ fn tool_lijst() -> Value {
 }
 
 fn mag(a: &Actie, g: &Gegevens) -> bool {
-    if a.risico == Risico::Lezen || !basis::aan("mcptoestemming", true) {
+    if !a.risico.vraag_mcp(basis::aan("mcptoestemming", true)) {
         return true;
     }
     use windows::core::HSTRING;
@@ -71,16 +72,23 @@ fn roep_aan(params: &Value) -> Value {
         return tekst_uit("This tool is only for Pally.".into(), true);
     }
     let g = Gegevens(args);
-    let wat = (a.beschrijf)(&g);
+    let begin = chrono::Local::now().timestamp();
+    let gestopt = || tekst_uit("REFUSED: the user pressed the emergency stop of Pally Bediening. Do nothing more on this computer for now; tell the user.".into(), true);
     if noodstop_actief() {
-        return tekst_uit("REFUSED: the user pressed the emergency stop of Pally Bediening. Do nothing more on this computer for now; tell the user.".into(), true);
+        return gestopt();
     }
     if !mag(a, &g) {
-        basis::schrijf(&format!("MCP (other AI program), refused: {}", wat));
+        basis::log_actie(a.naam, "MCP refused");
         return tekst_uit("REFUSED: the user said no.".into(), true);
     }
-    basis::schrijf(&format!("MCP (other AI program): {}", wat));
-    match (a.doe)(&g) {
+    // The prompt can outlive even the five-minute pause. A late Yes must not
+    // revive a request that was waiting when the user pressed emergency stop.
+    if noodstop_sinds(begin) {
+        return gestopt();
+    }
+    let uitkomst = (a.doe)(&g);
+    basis::log_actie(a.naam, if uitkomst.is_ok() { "MCP done" } else { "MCP failed" });
+    match uitkomst {
         Ok(s) => tekst_uit(s, false),
         Err(e) => tekst_uit(e, true),
     }
@@ -143,15 +151,24 @@ fn noodstop_pad() -> PathBuf {
     basis::eigen_map().join("noodstop.txt")
 }
 
-pub fn zet_noodstop() {
-    let _ = std::fs::write(noodstop_pad(), chrono::Local::now().timestamp().to_string());
+pub fn zet_noodstop() -> bool {
+    std::fs::write(noodstop_pad(), chrono::Local::now().timestamp().to_string()).is_ok()
+}
+
+fn noodstop_sinds(begin: i64) -> bool {
+    let nu = chrono::Local::now().timestamp();
+    match std::fs::read_to_string(noodstop_pad()) {
+        // Fail closed if the marker is being written or cannot be read.
+        Ok(s) => match s.trim().parse::<i64>() {
+            Ok(t) => t >= begin || nu.saturating_sub(t) < 300,
+            Err(_) => true,
+        },
+        Err(e) => e.kind() != std::io::ErrorKind::NotFound,
+    }
 }
 
 pub fn noodstop_actief() -> bool {
-    std::fs::read_to_string(noodstop_pad())
-        .ok()
-        .and_then(|s| s.trim().parse::<i64>().ok())
-        .is_some_and(|t| chrono::Local::now().timestamp() - t < 300)
+    noodstop_sinds(chrono::Local::now().timestamp())
 }
 
 // ---------------------------------------------------------------- [M03] link Claude Desktop
@@ -244,7 +261,6 @@ fn servers() -> serde_json::Map<String, Value> {
 }
 
 struct StdioVerb {
-    kind: Child,
     invoer: ChildStdin,
     uitvoer: Receiver<String>,
     volgende: i64,
@@ -261,7 +277,28 @@ enum Verbinding {
     Http(Http),
 }
 
-static VERBINDINGEN: Mutex<Option<HashMap<String, Verbinding>>> = Mutex::new(None);
+/// Only the per-server connection lock is held during network or pipe I/O.
+/// Emergency stop can detach the entire cache and stop a child even while its
+/// initialization or a tools/call is still waiting for a response.
+#[derive(Default)]
+struct Server {
+    verbinding: Mutex<Option<Verbinding>>,
+    kind: Mutex<Option<Child>>,
+    gestopt: AtomicBool,
+}
+
+impl Server {
+    fn stop_kind(&self) {
+        if let Some(mut kind) = basis::slot(&self.kind).take() {
+            if kind.kill().is_ok() {
+                let _ = kind.wait();
+            }
+        }
+    }
+}
+
+type Servers = HashMap<String, Arc<Server>>;
+static VERBINDINGEN: LazyLock<Mutex<Servers>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 
 fn sse_of_json(tekst: &str, id: i64) -> Option<Value> {
     let kandidaten: Vec<String> = if tekst.trim_start().starts_with('{') {
@@ -339,7 +376,7 @@ fn antwoord(v: Value) -> Result<Value, String> {
     Ok(v["result"].clone())
 }
 
-fn start(naam: &str, c: &Value) -> Result<Verbinding, String> {
+fn start(naam: &str, server: &Server, c: &Value) -> Result<Verbinding, String> {
     let mut v = if let Some(url) = c["url"].as_str() {
         Verbinding::Http(Http { url: url.to_string(), sessie: None, volgende: 0 })
     } else {
@@ -382,6 +419,7 @@ fn start(naam: &str, c: &Value) -> Result<Verbinding, String> {
         };
         let invoer = kind.stdin.take().ok_or("no stdin")?;
         let lezer = kind.stdout.take().ok_or("no stdout")?;
+        *basis::slot(&server.kind) = Some(kind);
         let (tx, rx) = channel();
         std::thread::spawn(move || {
             for regel in BufReader::new(lezer).lines() {
@@ -391,14 +429,20 @@ fn start(naam: &str, c: &Value) -> Result<Verbinding, String> {
                 }
             }
         });
-        Verbinding::Stdio(StdioVerb { kind, invoer, uitvoer: rx, volgende: 0 })
+        Verbinding::Stdio(StdioVerb { invoer, uitvoer: rx, volgende: 0 })
     };
+    if server.gestopt.load(Ordering::SeqCst) {
+        return Err("MCP stopped.".into());
+    }
     v.vraag(
         "initialize",
         json!({"protocolVersion": PROTOCOL, "capabilities": {}, "clientInfo": {"name": "pally-bediening", "version": basis::VERSIE}}),
     )?;
+    if server.gestopt.load(Ordering::SeqCst) {
+        return Err("MCP stopped.".into());
+    }
     v.meld("notifications/initialized");
-    basis::schrijf(&format!("MCP server connected: {}", naam));
+    basis::schrijf("MCP server connected.");
     Ok(v)
 }
 
@@ -409,29 +453,52 @@ fn met_server<T>(naam: &str, f: impl FnOnce(&mut Verbinding) -> Result<T, String
         .find(|(k, _)| k.eq_ignore_ascii_case(naam.trim()))
         .map(|(k, v)| (k.clone(), v.clone()))
         .ok_or_else(|| format!("There is no MCP server \"{}\". Known servers: {}", naam, l.keys().cloned().collect::<Vec<_>>().join(", ")))?;
-    let mut alle = VERBINDINGEN.lock().unwrap();
-    let kaart = alle.get_or_insert_with(HashMap::new);
-    if !kaart.contains_key(&echte) {
-        kaart.insert(echte.clone(), start(&echte, &c)?);
-    }
-    let r = f(kaart.get_mut(&echte).unwrap());
-    if r.is_err() {
-        // On error, drop the connection; start again next time.
-        if let Some(Verbinding::Stdio(mut s)) = kaart.remove(&echte) {
-            let _ = s.kind.kill();
+    let server = basis::slot(&VERBINDINGEN).entry(echte).or_default().clone();
+    let mut v = basis::slot(&server.verbinding);
+    let r = (|| {
+        if server.gestopt.load(Ordering::SeqCst) {
+            return Err("MCP stopped.".into());
         }
+        if v.is_none() {
+            *v = Some(start(naam, &server, &c)?);
+        }
+        if server.gestopt.load(Ordering::SeqCst) {
+            return Err("MCP stopped.".into());
+        }
+        f(v.as_mut().unwrap())
+    })();
+    if r.is_err() {
+        *v = None;
+        server.stop_kind();
     }
     r
 }
 
-/// Stop all MCP servers (on quit).
-pub fn stop_alles() {
-    if let Some(k) = VERBINDINGEN.lock().unwrap().as_mut() {
-        for (_, v) in k.drain() {
-            if let Verbinding::Stdio(mut s) = v {
-                let _ = s.kind.kill();
+fn neem_servers() -> Servers {
+    let servers = std::mem::take(&mut *basis::slot(&VERBINDINGEN));
+    for server in servers.values() {
+        server.gestopt.store(true, Ordering::SeqCst);
+    }
+    servers
+}
+
+/// Detach now, before a new request can start new servers. Cleanup must never
+/// wait for a response or kill a new request's server instead of the old one.
+pub fn stop_op_achtergrond() {
+    let oud = neem_servers();
+    if !oud.is_empty() {
+        std::thread::spawn(move || {
+            for server in oud.into_values() {
+                server.stop_kind();
             }
-        }
+        });
+    }
+}
+
+/// On quit there is no UI loop left, so finish cleanup before the process exits.
+pub fn stop_alles() {
+    for server in neem_servers().into_values() {
+        server.stop_kind();
     }
 }
 
@@ -497,4 +564,25 @@ pub fn voeg(l: &mut Vec<Actie>) {
         beschrijf: |g| format!("{}{} ({})", t("MCP-server gebruiken: ", "Use MCP server: "), g.s("tool"), g.s("server")),
         doe: roep_tool,
     });
+}
+
+#[cfg(test)]
+mod proef {
+    use super::*;
+
+    #[test]
+    fn noodstop_wacht_niet_op_antwoord() {
+        let server = Arc::new(Server::default());
+        let bezig = server.verbinding.lock().unwrap();
+        basis::slot(&VERBINDINGEN).insert("test".into(), server.clone());
+        let (tx, rx) = channel();
+        std::thread::spawn(move || {
+            stop_op_achtergrond();
+            let _ = tx.send(());
+        });
+        rx.recv_timeout(Duration::from_secs(2)).expect("stop waited for server I/O");
+        assert!(server.gestopt.load(Ordering::SeqCst));
+        assert!(basis::slot(&VERBINDINGEN).is_empty());
+        drop(bezig);
+    }
 }

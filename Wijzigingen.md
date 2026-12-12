@@ -1,5 +1,11 @@
 # Wijzigingen in Pally Bediening
 
+## Nog niet uitgebracht (werk in uitvoering)
+
+- Eerste verbeteringen voor de noodstop, bewust afsluiten, Office sluiten, toestemming voor verwijderen en controle van doelvensters. Deze wijzigingen moeten nog op Windows worden getest.
+- Antwoorden met opdrachten en meldingen worden apart behandeld. Het nieuwe logboek bevat gegevens over gebeurtenissen; voor het exporteren wordt toestemming gevraagd. Oudere logboeken kunnen gevoelige inhoud bevatten en blijven op schijf staan.
+- Voordoen herkent mogelijk niet elk wachtwoordveld. Stop met meekijken voordat je gevoelige informatie typt.
+
 ## Versie 0.0.0.4 (11 december 2026), testversie
 
 - Nieuw: een korte link maken naar een bestand of map in je Dropbox. Vraag bijvoorbeeld via WhatsApp: zoek het bestand verslag.pdf en stuur Marie een link. Pally Bediening zoekt het bestand, laat de Dropbox-app een link maken, maakt die korter met TinyURL en geeft hem aan Pally. Iedereen met de link kan het bestand openen.
@@ -37,7 +43,7 @@
 - Koppelen met Pally: een venster met de koppelcode, cijfers en letters apart uitgesproken, en een tweede keer Koppelen maakt de code niet meer ongeldig.
 - Pally: het programma gebruikt nu het juiste adres van Pally (api.app.pally.com).
 - Menu Help: Logboek bekijken en Logboek naar de maker sturen.
-- Voordoen en nadoen (menu Voordoen, Control Alt K): het programma kijkt mee hoe jij iets doet en doet het daarna snel na. Foutjes haal je eruit met Control Alt Backspace, door "foutje" te zeggen, of achteraf in de lijst. Wachtwoorden worden nooit onthouden.
+- Voordoen en nadoen (menu Voordoen, Control Alt K): het programma kijkt mee hoe jij iets doet en doet het daarna snel na. Foutjes haal je eruit met Control Alt Backspace, door "foutje" te zeggen, of achteraf in de lijst. De eerdere bewering dat wachtwoorden nooit worden onthouden is niet betrouwbaar; zie de waarschuwing hierboven.
 - Alles van Desktop Commander: processen, bestanden bewerken, zoeken in bestanden.
 - Via WhatsApp: Pally herhaalt eerst wat Pally begrepen heeft; pas na jouw ja doet je computer het.
 - Starten met Windows als beheerder.

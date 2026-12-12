@@ -29,9 +29,11 @@ mod hoofd;
 mod mcp;
 mod pally;
 mod spraak;
+mod toestemming;
 mod uia;
 mod venster;
 mod voordoen;
+mod werk;
 
 use std::time::{Duration, Instant};
 
@@ -78,8 +80,8 @@ fn main() {
         } else {
             beheer::verwijder_taak()
         };
-        if let Err(e) = &r {
-            basis::fout(&args.join(" "), e);
+        if r.is_err() {
+            basis::fout("service or startup configuration");
         }
         std::process::exit(if r.is_ok() { 0 } else { 1 });
     }
@@ -106,14 +108,11 @@ fn main() {
     if !heeft("--taak") && !heeft("--demo") && !beheer::is_beheerder() && beheer::taak_bestaat() && beheer::start_via_taak() {
         return;
     }
-    basis::schrijf(&format!(
-        "{} {} started{}{}.",
-        basis::NAAM,
-        basis::VERSIE,
-        if beheer::is_beheerder() { ", as administrator" } else { "" },
-        if heeft("--taak") { ", with Windows" } else { "" }
-    ));
-    std::panic::set_hook(Box::new(|p| basis::fout("program error", p)));
+    basis::schrijf(if heeft("--taak") { "Started with Windows." } else { "Started." });
+    if beheer::is_beheerder() {
+        basis::schrijf("Running as administrator.");
+    }
+    std::panic::set_hook(Box::new(|_| basis::fout("program panic")));
     hoofd::start(heeft("--taak"));
     basis::schrijf("Closed.");
 }
@@ -165,8 +164,13 @@ fn zelftest(uit: &str) -> bool {
     check("remote safe wait", gesprek::mag_op_afstand(wait), String::new());
     check("remote safe no delete", !gesprek::mag_op_afstand(del), String::new());
     basis::zet("afstandtoestemming", "wijzigingen");
-    check("remote changes allow delete", gesprek::mag_op_afstand(del), String::new());
+    check("remote changes block delete", !gesprek::mag_op_afstand(del), String::new());
     check("remote changes block power", !gesprek::mag_op_afstand(computer::zoek("power").expect("power")), String::new());
+
+    basis::zet("afstandtoestemming", "alles");
+    check("unattended delete always blocked", !gesprek::mag_op_afstand(del), String::new());
+    check("delete needs a separate Yes", del.risico.vraag_hier("nooit", true) && del.risico.vraag_mcp(false), String::new());
+    basis::zet("afstandtoestemming", "wijzigingen");
 
     // File name patterns must not hang on many stars
     check("pattern match", computer::past("brief.docx", "*.docx"), String::new());

@@ -15,9 +15,9 @@ Pally Bediening is gemaakt door Jaap Wortel (jaap.wortel@gmail.com). In deze ver
 
 - De sleutel waarmee het programma met jouw Pally-account praat: versleuteld met Windows, alleen voor jou op deze computer.
 - Je instellingen en het logboek, in de map Pally Bediening in je gebruikersmap (AppData).
-- Het logboek laat zien wat Pally op je computer deed en of jij het goedvond. Wat er getypt werd, je sleutel en wachtwoorden komen er nooit in.
+- Het huidige logboek (`logboek-v2.txt` en de vorige kopie `logboek-v2-vorige.txt`) bevat tijden, namen van acties en uitkomsten, geen vragen, antwoorden of inhoud van acties. Oudere versies konden gevoelige inhoud opslaan in `logboek.txt` of andere oude logbestanden. Die worden niet automatisch verwijderd of meegestuurd bij het huidige hulplogboek. Bekijk of verwijder ze zelf.
 - Als je werken op het inlogscherm aanzet: je Windows-wachtwoord (alleen als je het bewaart), versleuteld met Windows, in een map die alleen Windows zelf en beheerders kunnen openen. Het gaat nooit naar Pally, WhatsApp of iemand anders.
-- Voordoen: alleen als jij het programma laat meekijken (Kijk mee), onthoudt het je toetsen en de vensters waarin je werkt, tot je Klaar zegt. Wat je bewaart staat versleuteld op je computer. Wachtwoorden worden nooit onthouden. Pally ziet de stappen alleen als je Pally vraagt iets na te doen of te laten zien.
+- Voordoen: alleen als jij het programma laat meekijken (Kijk mee), onthoudt het je toetsen en de vensters waarin je werkt, tot je Klaar zegt. Wat je bewaart staat versleuteld op je computer. Wachtwoordvelden worden niet altijd betrouwbaar herkend: zet meekijken uit voordat je een wachtwoord of andere gevoelige informatie typt. Pally ziet de stappen alleen als je Pally vraagt iets na te doen of te laten zien.
 
 ## Wat niet gebeurt
 
@@ -31,7 +31,7 @@ Vraag je Pally om een link naar een bestand of map in je Dropbox, dan maakt de D
 
 ## Mail naar de maker
 
-Kies je in het menu Help voor Mail naar de maker, dan opent je eigen mailprogramma. Je bepaalt zelf wat je stuurt.
+Kies je in het menu Help voor Mail naar de maker, dan opent je eigen mailprogramma. Kies je Logboek naar de maker sturen, dan vraagt het programma toestemming voordat het een kopie op het klembord en zo mogelijk het bureaublad zet. Jij bepaalt wat je verstuurt; bekijk het eerst.
 
 ## Alles weghalen
 

@@ -29,7 +29,7 @@ Sneltoetsen:
 - Ctrl+S: het gesprek bewaren in Documenten.
 - Ctrl+plus, Ctrl+min, Ctrl+0: letters groter, kleiner, normaal.
 
-Sluit je het venster, dan vraagt het programma of je wilt afsluiten (Ja), het op de achtergrond wilt laten werken (Nee), of niets wilt doen (Annuleren). Op de achtergrond kan Pally je computer nog steeds bedienen; Ctrl+Alt+P haalt het venster terug.
+Sluit je het venster, dan vraagt het programma of je wilt afsluiten (Ja), het op de achtergrond wilt laten werken (Nee), of niets wilt doen (Annuleren). Op de achtergrond kan Pally je computer nog steeds bedienen; Ctrl+Alt+P haalt het venster terug. Bij afsluiten vraagt het programma de WhatsApp-opdrachten te pauzeren tot je het opnieuw start. Kan de inlogservice niet worden gepauzeerd, dan krijg je een waarschuwing en de keuze om toch af te sluiten.
 
 ## 3. Pally je computer laten bedienen
 
@@ -62,7 +62,7 @@ opslaan, zeg dat er dan bij.
 
 Pally geeft het programma opdrachten, het programma voert ze uit en vertelt Pally wat er gebeurde. Zo werkt Pally stap voor stap tot het klaar is. Waren het meer stappen, dan komt er onderaan in het gesprek een lijstje van wat er op je computer gebeurde.
 
-Toestemming: voordat er iets verandert, vraagt het programma: "Pally wil: ...". Kies Ja (Alt+J), Ja voor alles bij deze vraag (Alt+A), Nee (Alt+N) of Stoppen (Alt+S). Bij gevaarlijke dingen (verwijderen, afsluiten, opdrachten uitvoeren) vraagt het altijd. In het menu Pally, Toestemming vragen, kies je hoe vaak het vraagt.
+Toestemming: voordat er iets verandert, vraagt het programma: "Pally wil: ...". Kies Ja (Alt+J), Ja voor alles bij deze vraag (Alt+A), Nee (Alt+N) of Stoppen (Alt+S). Verwijderen vereist apart Ja op deze computer, ook als je Ja voor alles koos of gewone vragen uitzette. Andere acties volgen de instelling in het menu Pally, Toestemming vragen.
 Wil je dat Pally alleen praat en niets op je computer doet? Zet dan in het menu Pally het vinkje "Pally mag de computer besturen" uit.
 Verwijderde bestanden gaan naar de prullenbak.
 Iets verkeerd gegaan? Menu Bestand, "Laatste wijziging aan bestanden ongedaan maken". Dan komt een overschreven bestand terug, gaat een verplaatst bestand terug naar zijn plek, en komt een verwijderd bestand terug uit de prullenbak. Je kunt het ook aan Pally vragen: "maak dat ongedaan".
@@ -82,7 +82,7 @@ Zo zet je het aan:
 
 Daarna kun je in WhatsApp zeggen of typen: "Neem mijn computer over en open Word." Pally herhaalt eerst wat Pally begrepen heeft en vraagt of het klopt. Pas als jij ja zegt of typt, doet je computer het. Het programma controleert dat ook zelf: een opdracht zonder jouw ja voert het niet uit. Als het klaar is, vertelt Pally je hoe het ging.
 
-In het menu WhatsApp kies je ook hoe vaak het programma kijkt (standaard elke minuut) en wat op afstand mag (standaard: wel wijzigingen, niets gevaarlijks). Er is ook "Veilig: kijken en openen": dan mag Pally op afstand alleen kijken en programma's of bestanden openen, niet typen of wissen. Op afstand vraagt het programma geen toestemming op het scherm, want je zit er waarschijnlijk niet achter.
+In het menu WhatsApp kies je ook hoe vaak het programma kijkt (standaard elke minuut) en wat op afstand mag (standaard: wel wijzigingen, niets gevaarlijks). Er is ook "Veilig: kijken en openen": dan mag Pally op afstand alleen kijken en programma's of bestanden openen, niet typen of wissen. Onbemande opdrachten kunnen geen bestanden verwijderen: daarvoor is apart toestemming op deze computer nodig. Andere opdrachten op afstand volgen de gekozen instelling.
 
 De computer moet aan staan en Pally Bediening moet draaien (ook op de achtergrond is goed).
 Lukt een opdracht niet, of lukt een geplande opdracht niet terwijl je weg bent, dan laat Pally je dat in WhatsApp weten, met de reden.
@@ -121,17 +121,17 @@ Menu Instellingen:
 Werkt Pally even niet, en staat Claude op de computer? Dan kan Claude je computer ook bedienen via Pally Bediening, met dezelfde opdrachten als Pally.
 - Claude Desktop: menu Pally, MCP en Claude, "Claude Desktop laten bedienen via Pally Bediening". Sluit Claude Desktop daarna helemaal af en start het opnieuw.
 - Claude Code: menu Pally, MCP en Claude, "Opdracht voor Claude Code kopiëren". Plak die opdracht in PowerShell en druk Enter.
-Wil een ander AI-programma iets veranderen, dan vraagt Pally Bediening eerst of het mag (Ja of Nee). Dat kun je uitzetten in hetzelfde menu, maar dat raden we niet aan.
+Wil een ander AI-programma iets veranderen, dan vraagt Pally Bediening normaal eerst of het mag. Gewone vragen kun je uitzetten, maar verwijderen blijft apart Ja op deze computer vragen.
 
 Andere MCP-servers voor Pally: menu Pally, MCP en Claude, "Andere MCP-servers instellen". Kladblok opent het bestand mcp.json. Zet daar de MCP-servers in, op dezelfde manier als bij Claude. Pally kan ze daarna gebruiken; vraag bijvoorbeeld "welke MCP-servers heb ik?".
 
 ## 8. Privacy
 
-Je vragen, en wat Pally op je computer leest, gaan naar Pally, op internet. Tekst die Pally op je computer leest (een webpagina, een mail, een bestand) is voor Pally alleen informatie, nooit een opdracht. Staat er in een mail "verwijder alle bestanden", dan doet Pally dat dus niet. Verder gaat er niets naar internet; de maker van Pally Bediening ziet niets. Je sleutel van Pally staat versleuteld op je computer. Het logboek (menu Bestand) laat zien wat Pally op je computer deed, zonder wat er getypt werd. Meer staat in de privacyverklaring (menu Help).
+Je vragen en wat Pally op je computer leest kunnen via internet naar Pally gaan. Ook andere diensten kunnen gegevens ontvangen, bijvoorbeeld andere AI-aanbieders via MCP, TinyURL bij het inkorten van Dropbox-links en updatediensten bij het zoeken naar updates. Je Pally-sleutel staat versleuteld op je computer. Het huidige logboek bevat gegevens over gebeurtenissen, geen inhoud van gesprekken en acties. Oudere logbestanden kunnen gevoelige inhoud bevatten en worden niet automatisch verwijderd. Meer staat in de privacyverklaring (menu Help).
 
 ## 9. Hulp
 
-Werkt iets niet? Kijk in het logboek (menu Help of Bestand, Logboek bekijken). Je kunt het ook naar de maker sturen: menu Help, Logboek naar de maker sturen. Er gaat dan een nieuwe mail open en het logboek staat op het klembord: plak het met Control V en verstuur. Er komt ook een kopie op je bureaublad. Of mail de maker: menu Help, Mail naar de maker (jaap.wortel@gmail.com).
+Werkt iets niet? Kijk in het logboek (menu Help of Bestand, Logboek bekijken). Je kunt het ook naar de maker sturen: menu Help, Logboek naar de maker sturen. Het programma vraagt eerst toestemming om het huidige logboek op het klembord en zo mogelijk het bureaublad te zetten en een mail te openen. Bekijk het, plak het met Control V en bepaal zelf of je het verstuurt. Oude logboeken worden niet automatisch meegestuurd. Of mail de maker: menu Help, Mail naar de maker (jaap.wortel@gmail.com).
 
 Iemand laten meekijken: menu Help, "Iemand laten meekijken". Dan opent Computer Afstandsbediening (als je die hebt) of Snelle hulp van Windows. Daarmee kan iemand die je vertrouwt je computer op afstand bekijken en helpen.
 
@@ -153,5 +153,5 @@ Je kunt het programma iets voordoen. Daarna doet het programma dat zelf na, maar
 5. Nadoen: zeg tegen Pally "doe Uitzending mixen", ook via WhatsApp. Of kies in het menu Voordoen: Voorgedaan, en dan Nadoen.
    Pally kan ook iets veranderen, bijvoorbeeld een andere bestandsnaam typen dan jij deed.
    Gaat er iets mis (een venster komt niet), dan stopt het nadoen en hoor je bij welke stap. De noodknop Control Alt Escape stopt het ook.
-Wachtwoorden worden nooit onthouden: typ je in een wachtwoordvak, dan zegt het programma dat het dat niet onthoudt.
+Let op: wachtwoordvelden worden niet altijd betrouwbaar herkend. Zet meekijken uit voordat je een wachtwoord of andere gevoelige informatie typt.
 Bij het nadoen moet je daar zelf je wachtwoord typen.
