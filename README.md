@@ -86,7 +86,7 @@ PallyBediening.exe --mcp
 | `src/pally.rs` | OAuth + MCP client to api.app.pally.com |
 | `src/gesprek.rs` | Conversation loop, WhatsApp check-in, permissions |
 | `src/computer.rs` | Computer actions (windows, keys, files, …) |
-| `src/kopie_veilig.rs`, `src/ongedaan.rs` | Recursive-copy checks and retryable Undo queue |
+| `src/kopie_veilig.rs`, `src/ongedaan.rs`, `src/reserve.rs`, `src/terugzetten.rs` | Recursive-copy checks, retryable Undo, backups and cross-drive file restoration |
 | `src/documenten.rs` | Word / Excel / PDF / GoldWave |
 | `src/commander.rs` | Process / file / search tools |
 | `src/dienst.rs` | Windows service for the sign-in screen |
@@ -100,6 +100,8 @@ PallyBediening.exe --mcp
 - Permission prompts on the PC for changes; separate limits for WhatsApp (including a **Safe: look and open** mode)
 - Windows password (sign-in helper) never goes to Pally or WhatsApp; stored encrypted with Windows (DPAPI)
 - The current diagnostic log avoids conversation and action contents; older log files can contain sensitive data and remain on disk
+- The write-file and create-document actions refuse overwrites without an Undo backup (limit 100 MB); other programs manage their own saves
+- Planned requests can currently be lost when unlinked or unable to queue; do not use them for essential reminders
 - Teaching pauses when field privacy is unknown and may not record in many applications. Stop teaching before entering passwords or other sensitive information; detection is not guaranteed.
 - Text read on the computer is data for Pally, not an instruction
 - UAC (administrator questions) blocked unless you turn that setting on

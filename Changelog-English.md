@@ -3,7 +3,8 @@
 ## Unreleased
 
 - Folder copies and moves reject destinations inside the source and folders containing links or reparse points; these checks still need Windows testing.
-- Failed Undo attempts now report the problem and remain available for retry. Cross-drive restoration and backup limits still need work.
+- Failed Undo attempts remain available for retry. Files moved between drives can be copied back without replacing an existing file; folders and links still need manual handling. Windows integration testing is outstanding.
+- The write-file and create-document actions now refuse to overwrite an existing file if its Undo backup fails or exceeds 100 MB. Office applications manage their own saves.
 - Ordinary branch and pull request builds now produce artifacts rather than publishing to `exe-builds`. Publishing requires a separate explicit manual choice on the default branch; the updated workflow has not yet been exercised on GitHub.
 
 ## Version 0.0.0.5 (test version, work in progress)
