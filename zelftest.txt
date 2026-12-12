@@ -1,0 +1,28 @@
+OK     read reply: 2 commands
+OK     unknown command
+OK     WhatsApp confirm: AfstandOpdrachten { bevestigd: ["open Word"], niet_bevestigd: ["sluit alles"] }
+OK     WhatsApp not twice
+OK     remote safe open
+OK     remote safe wait
+OK     remote safe no delete
+OK     remote changes block delete
+OK     remote changes block power
+OK     unattended delete always blocked
+OK     delete needs a separate Yes
+OK     pattern match
+OK     pattern too many stars
+OK     sign-in screen limited
+OK     relay note gone: Hallo Jaap.
+OK     GoldWave time: 0:01:23.500
+OK     docx create and read: Some(Ok("Created C:\\Users\\RUNNER~1\\AppData\\Local\\Temp\\pally-bediening-zelftest-6592\\proef...")) / Ok("Lines 1 to 5 of 5:  Proef Hallo wereld Tweede regel ")
+OK     xlsx create and read: Some(Ok("Created C:\\Users\\RUNNER~1\\AppData\\Local\\Temp\\pally-bediening-zelftest-6592\\proef...")) / Ok("Lines 1 to 4 of 4: === Sheet \"Blad1\" === A1=Hallo wereld A2=Tweede regel ")
+OK     pdf create and read: Some(Ok("Created C:\\Users\\RUNNER~1\\AppData\\Local\\Temp\\pally-bediening-zelftest-6592\\proef...")) / Ok("Lines 1 to 3 of 3: Proef Hallo wereld Tweede regel")
+OK     txt create and read: Some(Ok("Created C:\\Users\\RUNNER~1\\AppData\\Local\\Temp\\pally-bediening-zelftest-6592\\proef...")) / Ok("Lines 1 to 4 of 4: Proef  Hallo wereld Tweede regel")
+OK     rtf create and read: Some(Ok("Created C:\\Users\\RUNNER~1\\AppData\\Local\\Temp\\pally-bediening-zelftest-6592\\proef...")) / Ok("Lines 1 to 4 of 4: Proef Hallo wereld Tweede regel ")
+OK     explanation for Pally: 18228 characters
+OK     Handleiding
+OK     Manual
+OK     Privacy
+OK     Privacy EN
+OK     markdown to plain text
+GESLAAGD
